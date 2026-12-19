@@ -53,31 +53,25 @@ function createPropBlurTexture() {
   return tex;
 }
 
-function createNacaShape(chord, camber = 0.02, maxPos = 0.4, thickness = 0.12, n = 13) {
+function createNacaShape(ch, cb = .02, mp = .4, th = .12, n = 13) {
   const up = [], lo = [];
   for (let i = 0; i <= n; i++) {
-    const x = 0.5 * (1 - Math.cos((i / n) * Math.PI));
-    const yt = 5 * thickness * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1015 * x * x * x * x);
+    const x = .5 * (1 - Math.cos((i / n) * Math.PI));
+    const yt = 5 * th * (.2969 * Math.sqrt(x) - .126 * x - .3516 * x * x + .2843 * x * x * x - .1015 * x * x * x * x);
     let yc = 0, dyc = 0;
-    if (camber > 0) {
-      if (x < maxPos) {
-        yc = (camber / (maxPos * maxPos)) * (2 * maxPos * x - x * x);
-        dyc = ((2 * camber) / (maxPos * maxPos)) * (maxPos - x);
-      } else {
-        yc = (camber / ((1 - maxPos) * (1 - maxPos))) * (1 - 2 * maxPos + 2 * maxPos * x - x * x);
-        dyc = ((2 * camber) / ((1 - maxPos) * (1 - maxPos))) * (maxPos - x);
-      }
+    if (cb > 0) {
+      const k = x < mp ? mp : 1 - mp, d = cb / (k * k);
+      yc = d * ((x < mp ? 0 : 1 - 2 * mp) + 2 * mp * x - x * x);
+      dyc = 2 * d * (mp - x);
     }
-    const th = Math.atan(dyc);
-    up.push([(x - yt * Math.sin(th) - 0.5) * chord, (yc + yt * Math.cos(th)) * chord]);
-    lo.push([(x + yt * Math.sin(th) - 0.5) * chord, (yc - yt * Math.cos(th)) * chord]);
+    const a = Math.atan(dyc);
+    up.push([(x - yt * Math.sin(a) - .5) * ch, (yc + yt * Math.cos(a)) * ch]);
+    lo.push([(x + yt * Math.sin(a) - .5) * ch, (yc - yt * Math.cos(a)) * ch]);
   }
-  const s = new THREE.Shape();
-  s.moveTo(up[n][0], up[n][1]);
+  const s = new THREE.Shape(); s.moveTo(up[n][0], up[n][1]);
   for (let i = n - 1; i >= 0; i--) s.lineTo(up[i][0], up[i][1]);
   for (let i = 1; i <= n; i++) s.lineTo(lo[i][0], lo[i][1]);
-  s.closePath();
-  return s;
+  s.closePath(); return s;
 }
 
 function makeAirfoilGeo(chord, span, camber = 0.02, thickness = 0.12, bevel = 0.015) {
@@ -109,20 +103,15 @@ function makeLatheZ(stations, segs = 28) {
 }
 
 function makePropBladeGeo() {
-  const geo = new THREE.ExtrudeGeometry(createNacaShape(0.17, 0.015, 0.35, 0.16, 8), { depth: 1.08, steps: 10, bevelEnabled: false });
+  const geo = new THREE.ExtrudeGeometry(createNacaShape(.17, .015, .35, .16, 8), { depth: 1.08, steps: 10, bevelEnabled: false });
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const t = THREE.MathUtils.clamp(y / 1.08, 0, 1);
-    const taper = Math.sin(t * Math.PI * 0.85) * 0.85 + 0.35;
-    const tw = 0.52 - t * 0.36;
-    const cx = x * taper, cz = z * taper;
-    pos.setX(i, cx * Math.cos(tw) - cz * Math.sin(tw));
-    pos.setZ(i, cx * Math.sin(tw) + cz * Math.cos(tw));
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), t = THREE.MathUtils.clamp(y / 1.08, 0, 1);
+    const tp = Math.sin(t * Math.PI * .85) * .85 + .35, tw = .52 - t * .36, cx = x * tp, cz = z * tp;
+    pos.setX(i, cx * Math.cos(tw) - cz * Math.sin(tw)); pos.setZ(i, cx * Math.sin(tw) + cz * Math.cos(tw));
   }
-  geo.computeVertexNormals();
-  return geo;
+  geo.computeVertexNormals(); return geo;
 }
 
 export function createAircraftRig(textures = {}) {
@@ -219,6 +208,20 @@ export function createAircraftRig(textures = {}) {
   const pCollar = new M(new Tor(0.18, 0.045, 6, 12), iMat); pCollar.rotation.x = Math.PI / 2; pCollar.position.set(0, 0.9, -0.35);
   const pHead = new M(new Sph(0.16, 12, 10), bMat); pHead.position.set(0, 1.03, -0.38);
   pilotGroup.add(pTorso, pCollar, pHead); group.add(pilotGroup);
+
+  const cockpitFrameGroup = new G(); cockpitFrameGroup.visible = false;
+  const coamMat = new Std({ color: '#262e29', roughness: 0.56, metalness: 0.35 });
+  const coamHood = new M(new Cyl(0.42, 0.44, 0.34, 16, 1, false, Math.PI * 0.55, Math.PI * 0.9), coamMat);
+  coamHood.rotation.x = Math.PI / 2; coamHood.scale.set(1.1, 1, 0.36); coamHood.position.set(0, 0.72, -1.25);
+  const coamRail = new M(new Tor(0.42, 0.014, 6, 16, Math.PI * 0.9), bMat);
+  coamRail.rotation.z = Math.PI * 0.05; coamRail.scale.set(1.1, 0.36, 1); coamRail.position.set(0, 0.72, -1.08);
+  const archBar = new M(new Tor(0.95, 0.018, 6, 18, Math.PI * 0.78), dMat);
+  archBar.rotation.z = Math.PI * 0.11; archBar.scale.set(1, 0.55, 1); archBar.position.set(0, 1.0, -0.82);
+  cockpitFrameGroup.add(coamHood, coamRail, archBar);
+  for (const s of [-1, 1]) {
+    cockpitFrameGroup.add(new M(new Tube(new Curve3([new V3(s * .76, .84, -1.12), new V3(s * .95, 1.52, -.82)]), 6, 0.017, 6, false), bMat));
+  }
+  group.add(cockpitFrameGroup);
 
   // 4. True NACA 2412 High Gull-Wings, Edo Floats, Flaps, Ailerons & Gear
   const wingGroup = new G(), aileronPivots = [], flapPivots = [];
@@ -320,48 +323,45 @@ export function createAircraftRig(textures = {}) {
   let gearDeploy = 1, strobeClock = 0;
   const activeDrops = [], amberCol = new THREE.Color('#ff9642'), wepBlueCol = new THREE.Color('#5ec8ff');
 
-  function updateAircraftVisuals(flightState = {}, controls = {}, dt = 0.016) {
-    const safeDt = Math.min(0.1, Math.max(0.001, dt));
-    const throttle = typeof flightState.throttle === 'number' ? flightState.throttle : 0.65;
-    const speed = typeof flightState.airspeed === 'number' ? flightState.airspeed : 45;
-    const roll = typeof controls.roll === 'number' ? controls.roll : 0;
-    const pitch = typeof controls.pitch === 'number' ? controls.pitch : 0;
-    const yaw = typeof controls.yaw === 'number' ? controls.yaw : 0;
-    const flaps = typeof controls.flaps === 'number' ? controls.flaps : 0;
-    const wep = Boolean(controls.wep || flightState.wep);
-    const targetGear = flightState.gearDown === false || controls.gear === false ? 0 : 1;
+  function updateAircraftVisuals(fs = {}, ct = {}, dt = 0.016) {
+    const sdt = Math.min(0.1, Math.max(0.001, dt));
+    const thr = typeof fs.throttle === 'number' ? fs.throttle : 0.65;
+    const spd = typeof fs.airspeed === 'number' ? fs.airspeed : 45;
+    const roll = typeof ct.roll === 'number' ? ct.roll : 0;
+    const pitch = typeof ct.pitch === 'number' ? ct.pitch : 0;
+    const yaw = typeof ct.yaw === 'number' ? ct.yaw : 0;
+    const flaps = typeof ct.flaps === 'number' ? ct.flaps : 0;
+    const wep = Boolean(ct.wep || fs.wep);
+    const tGear = fs.gearDown === false || ct.gear === false ? 0 : 1;
 
-    bladesGroup.rotation.z += (14 + throttle * 46 + (wep ? 16 : 0)) * safeDt;
-    blurDiscMat.opacity = 0.14 + throttle * 0.36;
+    bladesGroup.rotation.z += (14 + thr * 46 + (wep ? 16 : 0)) * sdt;
+    blurDiscMat.opacity = 0.14 + thr * 0.36;
 
     exhaustMat.color.lerpColors(amberCol, wepBlueCol, wep ? 0.72 : 0.0);
-    exhaustMat.opacity = 0.1 + throttle * 0.44 + (wep ? 0.22 : 0);
-    exhaustCone.scale.set(1, 0.68 + throttle * 0.72 + (wep ? 0.45 : 0), 1);
+    exhaustMat.opacity = 0.1 + thr * 0.44 + (wep ? 0.22 : 0);
+    exhaustCone.scale.set(1, 0.68 + thr * 0.72 + (wep ? 0.45 : 0), 1);
 
     for (const a of aileronPivots) a.pivot.rotation.x = THREE.MathUtils.lerp(a.pivot.rotation.x, roll * a.side * 0.48, 0.25);
     for (const f of flapPivots) f.pivot.rotation.x = THREE.MathUtils.lerp(f.pivot.rotation.x, flaps * 0.55, 0.18);
     elevatorPivot.rotation.x = THREE.MathUtils.lerp(elevatorPivot.rotation.x, -pitch * 0.42, 0.25);
     for (const r of rudderPivots) r.rotation.y = THREE.MathUtils.lerp(r.rotation.y, -yaw * 0.42, 0.25);
 
-    gearDeploy = THREE.MathUtils.lerp(gearDeploy, targetGear, Math.min(1, safeDt * 4.5));
-    const retractAmt = 1 - gearDeploy;
-    for (const gp of gearPivots) {
-      gp.pivot.rotation[gp.axis] = gp.retractAngle * retractAmt;
-      gp.pivot.visible = gearDeploy > 0.04;
-    }
+    gearDeploy = THREE.MathUtils.lerp(gearDeploy, tGear, Math.min(1, sdt * 4.5));
+    const ret = 1 - gearDeploy;
+    for (const gp of gearPivots) { gp.pivot.rotation[gp.axis] = gp.retractAngle * ret; gp.pivot.visible = gearDeploy > 0.04; }
 
-    strobeClock += safeDt;
+    strobeClock += sdt;
     tailStrobe.visible = (strobeClock % 1.2) < 0.14;
 
-    const trailAlpha = THREE.MathUtils.clamp((speed - 28) / 55, 0, 0.58);
+    const ta = THREE.MathUtils.clamp((spd - 28) / 55, 0, 0.58);
     for (const tr of trails) {
-      tr.mat.opacity = trailAlpha;
+      tr.mat.opacity = ta;
       const arr = tr.geo.attributes.position.array;
       for (let k = 0; k < TRAIL_LEN; k++) {
         const idx = k * 3;
         arr[idx] = tr.side * 7.04 + Math.sin(strobeClock * 9 + k * 0.4) * (k * 0.011);
         arr[idx + 1] = 1.07 + Math.cos(strobeClock * 7 + k * 0.35) * (k * 0.009);
-        arr[idx + 2] = 0.2 + k * (0.38 + speed * 0.008);
+        arr[idx + 2] = 0.2 + k * (0.38 + spd * 0.008);
       }
       tr.geo.attributes.position.needsUpdate = true;
     }
@@ -369,44 +369,38 @@ export function createAircraftRig(textures = {}) {
 
   function spawnSupplyDrop(scene, pos) {
     if (!scene || !pos) return null;
-    const drop = new G();
-    drop.position.set(pos.x, pos.y - 1.5, pos.z);
+    const drop = new G(); drop.position.set(pos.x, pos.y - 1.5, pos.z);
     drop.add(new M(new THREE.BoxGeometry(1.6, 1.3, 1.6), new Std({ color: '#d89b3c', roughness: 0.7 })));
-    const chute = new M(new Sph(2.6, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), new Std({ color: '#f7f4ec', side: THREE.DoubleSide, roughness: 0.85 }));
+    const chute = new M(new Sph(2.6, 12, 8, 0, Math.PI * 2, 0, Math.PI * .5), new Std({ color: '#f7f4ec', side: THREE.DoubleSide, roughness: 0.85 }));
     chute.position.y = 3.8;
-    const flare = new M(new Sph(0.42, 8, 8), new Bas({ color: '#2dff9a' }));
-    flare.position.y = 0.9;
-    drop.add(chute, flare);
-    scene.add(drop);
-    const entry = { group: drop, chute, vy: -2.5, landed: false, age: 0 };
-    activeDrops.push(entry);
-    return entry;
+    const flare = new M(new Sph(.42, 8, 8), new Bas({ color: '#2dff9a' })); flare.position.y = .9;
+    drop.add(chute, flare); scene.add(drop);
+    const e = { group: drop, chute, vy: -2.5, landed: false, age: 0 }; activeDrops.push(e); return e;
   }
 
   function updateSupplyDrops(scene, dt = 0.016) {
-    const safeDt = Math.min(0.1, Math.max(0.001, dt));
+    const sdt = Math.min(0.1, Math.max(0.001, dt));
     for (let i = activeDrops.length - 1; i >= 0; i--) {
-      const d = activeDrops[i];
-      d.age += safeDt;
+      const d = activeDrops[i]; d.age += sdt;
       if (!d.landed) {
-        d.vy = Math.max(-13.5, d.vy - 9.8 * safeDt);
-        d.group.position.y += d.vy * safeDt;
+        d.vy = Math.max(-13.5, d.vy - 9.8 * sdt); d.group.position.y += d.vy * sdt;
         d.group.rotation.z = Math.sin(d.age * 2.8) * 0.12;
-        const groundY = Math.max(0, getTerrainHeight(d.group.position.x, d.group.position.z));
-        if (d.group.position.y <= groundY + 0.65) {
-          d.group.position.y = groundY + 0.65;
-          d.group.rotation.z = 0;
-          d.landed = true;
-          d.chute.scale.set(1.2, 0.25, 1.2);
-          d.chute.position.y = 1.1;
+        const gy = Math.max(0, getTerrainHeight(d.group.position.x, d.group.position.z));
+        if (d.group.position.y <= gy + 0.65) {
+          d.group.position.y = gy + 0.65; d.group.rotation.z = 0; d.landed = true;
+          d.chute.scale.set(1.2, 0.25, 1.2); d.chute.position.y = 1.1;
         }
       }
-      if (d.age > 35 && scene) {
-        scene.remove(d.group);
-        activeDrops.splice(i, 1);
-      }
+      if (d.age > 35 && scene) { scene.remove(d.group); activeDrops.splice(i, 1); }
     }
   }
 
-  return { group, cockpitEyeOffset: new V3(0, 0.78, -0.35), nosePropGroup, updateAircraftVisuals, spawnSupplyDrop, updateSupplyDrops };
+  function setCockpitView(isCockpit) {
+    const on = Boolean(isCockpit);
+    pilotGroup.visible = !on;
+    canopyGroup.visible = !on;
+    cockpitFrameGroup.visible = on;
+  }
+
+  return { group, cockpitEyeOffset: new V3(0, 1.26, -0.52), nosePropGroup, setCockpitView, updateAircraftVisuals, spawnSupplyDrop, updateSupplyDrops };
 }

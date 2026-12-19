@@ -269,18 +269,20 @@ async function boot() {
     const quat = aircraftGroup.quaternion;
 
     if (cameraMode === 'cockpit') {
-      const eyeLocal = (aircraft.cockpitEyeOffset || new THREE.Vector3(0, 0.72, -0.35)).clone();
+      aircraftGroup.visible = true;
+      aircraft.setCockpitView?.(true);
+      const eyeLocal = (aircraft.cockpitEyeOffset || new THREE.Vector3(0, 1.26, -0.52)).clone();
       const eyeWorld = eyeLocal.applyQuaternion(quat).add(pos);
-      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
+      const fwd = new THREE.Vector3(0, -0.008, -1).normalize().applyQuaternion(quat);
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
       camera.position.copy(eyeWorld);
       camera.up.copy(up);
       camera.lookAt(eyeWorld.clone().add(fwd.multiplyScalar(120)));
-      aircraftGroup.visible = false;
       return;
     }
 
     aircraftGroup.visible = true;
+    aircraft.setCockpitView?.(false);
     const chaseOffset = new THREE.Vector3(-1.25, 3.45, 13.6);
     const desiredPos = chaseOffset.applyQuaternion(quat).add(pos);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
@@ -332,6 +334,8 @@ async function boot() {
       cameraMode,
       projectedTarget,
       pilotImg: images.pilotPortrait,
+      runways: RUNWAYS,
+      getTerrainHeight,
     });
 
     const clearedCount = missionRuntime?.rings?.filter((r) => r.cleared).length ?? 0;

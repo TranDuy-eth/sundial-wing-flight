@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-const SUN_DIR = new THREE.Vector3(0.55, 0.30, -0.78).normalize();
-const FOG_COLOR = '#dfc9ad';
-const FOG_DENSITY = 0.000115;
+const SUN_DIR = new THREE.Vector3(0.55, 0.24, -0.80).normalize();
+const FOG_COLOR = '#d9b592';
+const FOG_DENSITY = 0.000055;
 
 export const RUNWAYS = [
   {
@@ -149,7 +149,7 @@ float ndotl=max(dot(N,uSunDir),0.0);
 vec3 skyAmb=mix(vec3(0.24,0.22,0.20),vec3(0.38,0.54,0.74),N.y*0.5+0.5);
 skyAmb=mix(skyAmb,vec3(0.46,0.62,0.86),snowMask*0.45);
 vec3 lit=albedo*(vec3(1.18,1.02,0.82)*ndotl+skyAmb*0.88)*(0.88+0.24*micro);
-float f=uFogDensity*vViewDist;
+float f=uFogDensity*vViewDist*0.55;
 lit=mix(lit,uFogColor,clamp(1.0-exp(-f*f),0.0,1.0));
 gl_FragColor=vec4(lit,1.0);
 #include <tonemapping_fragment>
@@ -191,7 +191,7 @@ function buildInstancedConifers() {
   const trunkGeo = new THREE.CylinderGeometry(0.45, 0.72, 4.2, 6); trunkGeo.translate(0, 2.1, 0);
   const foliageGeo = new THREE.ConeGeometry(3.4, 11.5, 7); foliageGeo.translate(0, 8.6, 0);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: '#4d3726', roughness: 0.92 }), maxTrees);
-  const crowns = new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: '#244523', roughness: 0.88 }), maxTrees);
+  const crowns = new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: '#3b8747', emissive: '#0e2413', emissiveIntensity: 0.45, roughness: 0.82 }), maxTrees);
   trunks.castShadow = true; crowns.castShadow = true; crowns.receiveShadow = true;
   const dummy = new THREE.Object3D(), col = new THREE.Color();
   let placed = 0;
@@ -208,7 +208,7 @@ function buildInstancedConifers() {
     dummy.updateMatrix();
     trunks.setMatrixAt(placed, dummy.matrix);
     crowns.setMatrixAt(placed, dummy.matrix);
-    col.setHSL(0.31 + (hash2D(i, 9.2) - 0.5) * 0.05, 0.38, 0.17 + hash2D(i, 4.4) * 0.09);
+    col.setHSL(0.34 + (hash2D(i, 9.2) - 0.5) * 0.05, 0.48, 0.34 + hash2D(i, 4.4) * 0.14);
     crowns.setColorAt(placed, col);
     placed++;
   }
@@ -243,6 +243,13 @@ function buildLighthouse() {
   cap.position.y = 37.0;
   g.add(lantern, cap);
   return g;
+}
+
+function makeRwyNumTex(txt) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'); x.fillStyle = '#f3f5f8'; x.font = 'bold 78px sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 64, 68);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function buildRunwayComplex(rwy) {
@@ -294,6 +301,19 @@ function buildRunwayComplex(rwy) {
     aL.position.set(x, 0.45, rwy.length * 0.5 + 1.2);
     fL.position.set(x, 0.45, -rwy.length * 0.5 - 1.2);
     group.add(aL, fL);
+  }
+  const rNum = (rwy.code || '09').replace(/\D/g, '').padStart(2, '0'), oppNum = String(((parseInt(rNum, 10) + 17) % 36) + 1).padStart(2, '0');
+  const nGeo = new PG(14, 14), nA = new M(nGeo, new BM({ map: makeRwyNumTex(rNum), transparent: true, depthWrite: false })), nB = new M(nGeo, new BM({ map: makeRwyNumTex(oppNum), transparent: true, depthWrite: false }));
+  nA.rotation.x = -Math.PI / 2; nA.position.set(0, 0.25, rwy.length * 0.5 - 38);
+  nB.rotation.set(-Math.PI / 2, 0, Math.PI); nB.position.set(0, 0.25, -(rwy.length * 0.5 - 38));
+  group.add(nA, nB);
+  const alsSteel = new SM({ color: '#2b3036', roughness: 0.75 }), alsWhite = new BM({ color: '#fff3c2' }), alsPileGeo = new BG(0.85, 28, 0.85), alsBarGeo = new BG(10, 0.45, 0.55), alsWideGeo = new BG(18, 0.45, 0.55), alsLampGeo = new THREE.SphereGeometry(0.65, 8, 8);
+  for (let k = 0; k < 7; k++) {
+    const az = rwy.length * 0.5 + 36 + k * 42, pile = new M(alsPileGeo, alsSteel), bar = new M(k === 4 ? alsWideGeo : alsBarGeo, alsSteel);
+    pile.position.set(0, -13.5, az); bar.position.set(0, 0.5, az); group.add(pile, bar);
+    for (const bx of (k === 4 ? [-7.5, -4, 0, 4, 7.5] : [-3.5, 0, 3.5])) {
+      const lamp = new M(alsLampGeo, (k < 2 && bx !== 0) ? redMat : alsWhite); lamp.position.set(bx, 1.0, az); group.add(lamp);
+    }
   }
   const papiMat = new SM({ color: '#1b1f24', roughness: 0.7 });
   for (let i = 0; i < 4; i++) {
@@ -389,11 +409,11 @@ function createSkyMaterial() {
     fragmentShader: `uniform vec3 uSunDir;varying vec3 vDir;
 void main(){
 vec3 d=normalize(vDir);float y=clamp(d.y,-0.25,1.0);
-vec3 zenith=vec3(0.082,0.231,0.439),midSky=vec3(0.306,0.565,0.784),horizon=vec3(0.922,0.816,0.655),nadir=vec3(0.55,0.52,0.48);
-vec3 col=mix(horizon,midSky,smoothstep(0.0,0.28,y));col=mix(col,zenith,smoothstep(0.24,0.88,y));
+vec3 zenith=vec3(0.043,0.149,0.329),midSky=vec3(0.149,0.408,0.678),horizon=vec3(0.941,0.592,0.282),nadir=vec3(0.48,0.42,0.36);
+vec3 col=mix(horizon,midSky,smoothstep(0.0,0.26,y));col=mix(col,zenith,smoothstep(0.22,0.86,y));
 if(y<0.0)col=mix(horizon,nadir,smoothstep(0.0,-0.25,y));
 float mu=max(dot(d,uSunDir),0.0),sunDisc=smoothstep(0.99945,0.99982,mu),limb=mix(0.75,1.0,smoothstep(0.9995,0.99988,mu));
-col+=vec3(1.0,0.78,0.50)*(pow(mu,6.0)*0.36)+vec3(1.0,0.88,0.68)*(pow(mu,48.0)*0.62);
+col+=vec3(1.0,0.824,0.522)*(pow(mu,6.0)*0.44)+vec3(1.0,0.88,0.68)*(pow(mu,48.0)*0.68);
 col=mix(col,vec3(1.0,0.97,0.90)*2.4*limb,sunDisc);
 gl_FragColor=vec4(col,1.0);
 #include <tonemapping_fragment>
@@ -403,13 +423,10 @@ gl_FragColor=vec4(col,1.0);
 }
 
 function buildSkyEnvScene() {
-  const envScene = new THREE.Scene();
-  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(2000, 24, 16), createSkyMaterial()));
-  envScene.add(new THREE.Mesh(
-    new THREE.SphereGeometry(1900, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
-    new THREE.MeshBasicMaterial({ color: '#6b6558', side: THREE.BackSide })
-  ));
-  return envScene;
+  const e = new THREE.Scene();
+  e.add(new THREE.Mesh(new THREE.SphereGeometry(2000, 24, 16), createSkyMaterial()));
+  e.add(new THREE.Mesh(new THREE.SphereGeometry(1900, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), new THREE.MeshBasicMaterial({ color: '#6b6558', side: THREE.BackSide })));
+  return e;
 }
 
 function buildCumulusClouds() {
@@ -448,8 +465,8 @@ if(density<0.02)discard;
 vec3 col=mix(vec3(0.494,0.608,0.741),vec3(1.0,0.98,0.94),smoothstep(-0.5,0.65,p.y+(n-0.5)*0.25));
 float sunAlign=pow(max(dot(normalize(vWorldPos-cameraPosition),uSunDir),0.0),4.0);
 col=mix(col,vec3(1.0,0.816,0.510),clamp(sunAlign*((1.0-density)*0.75+0.25)*0.88,0.0,0.88));
-float f=uFogDensity*vViewDist*0.70;
-col=mix(col,uFogColor,clamp(1.0-exp(-f*f),0.0,0.82));
+float f=uFogDensity*vViewDist*0.38;
+col=mix(col,uFogColor,clamp(1.0-exp(-f*f),0.0,0.75));
 gl_FragColor=vec4(col,clamp(density*0.95,0.0,0.96));
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -555,7 +572,7 @@ col+=vec3(1.0,0.86,0.60)*(pow(ndh,260.0)*2.6+pow(ndh,36.0)*0.24);
 float shoreBand=1.0-smoothstep(0.0,4.5,abs(vTerrainY));
 float surfWave=sin(vTerrainY*2.6-uTime*2.8+sin(vWorldPos.x*0.05)*2.0)*0.5+0.5;
 col=mix(col,vec3(0.95,0.97,0.99),shoreBand*smoothstep(0.45,0.85,surfWave)*0.75);
-float f=uFogDensity*vViewDist;
+float f=uFogDensity*vViewDist*0.55;
 col=mix(col,uFogColor,clamp(1.0-exp(-f*f),0.0,1.0));
 gl_FragColor=vec4(col,1.0);
 #include <tonemapping_fragment>

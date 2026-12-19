@@ -97,17 +97,17 @@ function buildGlideslopeRings(startIndex, total, targetRunway, getTerrainHeight)
   const tx = targetRunway.x - fx * thresholdDist;
   const tz = targetRunway.z - fz * thresholdDist;
 
-  // Outer approach ring (~780m before threshold) & inner final ring (~260m before threshold)
+  // Outer approach ring (~780m before threshold) & inner final ring (155m before threshold)
   const outerX = tx - fx * 780;
   const outerZ = tz - fz * 780;
-  const innerX = tx - fx * 260;
-  const innerZ = tz - fz * 260;
+  const innerX = tx - fx * 155;
+  const innerZ = tz - fz * 155;
 
   const outerGround = safeTerrainHeight(getTerrainHeight, outerX, outerZ);
   const innerGround = safeTerrainHeight(getTerrainHeight, innerX, innerZ);
 
   const outerDesiredY = Math.max(targetRunway.elevationM + 88, outerGround + 64);
-  const innerDesiredY = Math.max(targetRunway.elevationM + 26, innerGround + 24);
+  const innerDesiredY = Math.max(targetRunway.elevationM + 19, innerGround + 24);
 
   const outerAgl = clamp(outerDesiredY - outerGround, 24, 140);
   const innerAgl = clamp(innerDesiredY - innerGround, 24, 140);
@@ -184,10 +184,10 @@ export function createMissionRuntime(sortieId, getTerrainHeight) {
 
   if (sortie.id === 'halcyon-mail') {
     const pts = [
-      { x: -1020, z: 1060, agl: 86, yaw: 1.38 },
-      { x: -380, z: 960, agl: 96, yaw: 1.48 },
-      { x: 280, z: 820, agl: 104, yaw: 1.72 },
-      { x: 640, z: 160, agl: 92, yaw: 2.35 }
+      { x: -210, z: 540, agl: 86, yaw: 0.21 },
+      { x: -120, z: 120, agl: 92, yaw: -0.15 },
+      { x: -250, z: -290, agl: 96, yaw: 0.42 },
+      { x: 180, z: -580, agl: 92, yaw: 1.35 }
     ];
     const total = 6;
     rings = pts.map((p, i) =>
@@ -430,18 +430,18 @@ export function getShowcasePreset(shotName, getTerrainHeight) {
     const tx = tgtRwy.x - fx * thresholdDist;
     const tz = tgtRwy.z - fz * thresholdDist;
 
-    // 350m from Cragwatch RWY 14 threshold on ~6 deg final approach inside carved valley
-    const ax = tx - fx * 350;
-    const az = tz - fz * 350;
+    // 315m from Cragwatch RWY 14 threshold so Ring 6/6 (155m before threshold) sits 160m ahead
+    const ax = tx - fx * 315;
+    const az = tz - fz * 315;
     const groundAtCam = safeTerrainHeight(getTerrainHeight, ax, az);
-    const approachY = Math.max(tgtRwy.elevationM + 38, groundAtCam + 66);
+    const approachY = Math.max(tgtRwy.elevationM + 35, groundAtCam + 55);
     const flightState = createInitialFlightState({
       x: ax,
       y: approachY,
       z: az,
       yaw: tgtRwy.yaw,
       headingDeg: tgtRwy.headingDeg,
-      pitch: -0.095,
+      pitch: -0.065,
       roll: 0.0,
       speedKt: 76,
       throttle: 0.42,
@@ -479,11 +479,15 @@ export function getShowcasePreset(shotName, getTerrainHeight) {
     const dirX = ring2.x - dzX;
     const dirZ = ring2.z - dzZ;
     const dirLen = Math.max(1, Math.hypot(dirX, dirZ));
-    // Position aircraft 215m behind ring2 along the ring2 -> dropZone sightline with >= 45m clearance
-    const ax = ring2.x + (dirX / dirLen) * 215;
-    const az = ring2.z + (dirZ / dirLen) * 215;
+    // 195m behind ring2, offset 12m right & 5m below sightline so aircraft sits right and ring/bridge/flare sit left
+    const fdx = -dirX / dirLen;
+    const fdz = -dirZ / dirLen;
+    const rx = -fdz;
+    const rz = fdx;
+    const ax = ring2.x - fdx * 195 + rx * 12;
+    const az = ring2.z - fdz * 195 + rz * 12;
     const groundAtAx = safeTerrainHeight(getTerrainHeight, ax, az);
-    const ay = Math.max(ring2.y - 6, groundAtAx + 52);
+    const ay = Math.max(ring2.y - 5, groundAtAx + 52);
     const yawToRing = Math.atan2(ring2.x - ax, -(ring2.z - az));
     const flightState = createInitialFlightState({
       x: ax,
@@ -491,7 +495,7 @@ export function getShowcasePreset(shotName, getTerrainHeight) {
       z: az,
       yaw: yawToRing + 0.055,
       pitch: -0.015,
-      roll: -0.34,
+      roll: -0.32,
       speedKt: 174,
       throttle: 1.0,
       wep: true,
@@ -552,24 +556,24 @@ export function getShowcasePreset(shotName, getTerrainHeight) {
     };
   }
 
-  // Default: 'chase' — 205m from Ring 3/6, offset 9m left & 5m below centerline, zero overlap
+  // Default: 'chase' — 3-layer depth vista: 165m behind Ring 1/6, offset 10m left & 4.5m below axis
   const runtime = createMissionRuntime('halcyon-mail', getTerrainHeight);
-  const ring3 = runtime.rings[2];
-  const fx = Math.sin(ring3.yaw);
-  const fz = -Math.cos(ring3.yaw);
-  const rx = Math.cos(ring3.yaw);
-  const rz = Math.sin(ring3.yaw);
-  const ax = ring3.x - fx * 205 - rx * 9;
-  const az = ring3.z - fz * 205 - rz * 9;
-  const yawToRing = Math.atan2(ring3.x - ax, -(ring3.z - az));
+  const ring1 = runtime.rings[0];
+  const fx = Math.sin(ring1.yaw);
+  const fz = -Math.cos(ring1.yaw);
+  const rx = Math.cos(ring1.yaw);
+  const rz = Math.sin(ring1.yaw);
+  const ax = ring1.x - fx * 165 - rx * 10;
+  const az = ring1.z - fz * 165 - rz * 10;
+  const yawToRing = Math.atan2(ring1.x - ax, -(ring1.z - az));
 
   const flightState = createInitialFlightState({
     x: ax,
-    y: ring3.y - 5,
+    y: ring1.y - 4.5,
     z: az,
     yaw: yawToRing - 0.06,
     pitch: -0.02,
-    roll: 0.24,
+    roll: 0.22,
     speedKt: 146,
     throttle: 0.78,
     flapsLevel: 0,
@@ -587,10 +591,10 @@ export function getShowcasePreset(shotName, getTerrainHeight) {
     showBriefing: false,
     flightState,
     runtimePatch: {
-      activeRingIndex: 2,
-      rings: runtime.rings.map((r, i) => ({ ...r, cleared: i < 2 })),
+      activeRingIndex: 0,
+      rings: runtime.rings,
       radioSpeaker: 'HALCYON DISPATCH',
-      radioMessage: 'Coastal leg nominal — Ring 3/6 dead ahead over the fjord.'
+      radioMessage: 'Coastal leg nominal — Ring 1/6 ahead, fjord circuit curving past the lighthouse.'
     }
   };
 }
