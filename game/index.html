@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sundial Wing — Archipelago Courier Aviation</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas id="glCanvas" aria-label="Sundial Wing 3D flight viewport"></canvas>
+  <canvas id="hudCanvas" aria-hidden="true"></canvas>
+
+  <!-- Hangar Briefing & Sortie Selector Modal -->
+  <section id="briefingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="briefingTitle">
+    <div class="briefing-card">
+      <header class="briefing-header">
+        <div class="crest-wrap">
+          <img id="crestImg" src="./assets/art/corps-crest.jpg" alt="Sundial Courier Corps Crest" class="crest-img">
+        </div>
+        <div class="title-wrap">
+          <p class="eyebrow">SUNDIAL ARCHIPELAGO COURIER CORPS</p>
+          <h1 id="briefingTitle">Sundial Wing</h1>
+          <p class="subtitle">1930s Seaplane &amp; Bush-Courier Flight Operations</p>
+        </div>
+        <div class="briefing-actions-top">
+          <button id="resumeBtn" type="button" class="btn btn-primary">Launch Sortie</button>
+          <button id="restartBtn" type="button" class="btn btn-secondary">Reset Flight</button>
+        </div>
+      </header>
+
+      <div class="briefing-grid">
+        <div class="panel sortie-panel">
+          <h2 class="panel-title">Active Sorties</h2>
+          <div id="sortieList" class="sortie-list"></div>
+        </div>
+
+        <div class="panel pilot-panel">
+          <h2 class="panel-title">Flight Deck &amp; Controls</h2>
+          <div class="pilot-brief">
+            <img id="pilotImg" src="./assets/art/pilot-portrait.jpg" alt="Captain Mira" class="pilot-img">
+            <div>
+              <div class="pilot-name">Capt. Mira Vance · Callsign "Sundial-1"</div>
+              <p id="briefingRadioText" class="pilot-quote">
+                "Trim for 140 knots through the sea-stack rings, watch the crosswind on final, and keep your floats level."
+              </p>
+            </div>
+          </div>
+          <dl class="controls-grid">
+            <div><dt>Pitch</dt><dd><kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd></dd></div>
+            <div><dt>Roll</dt><dd><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd></dd></div>
+            <div><dt>Rudder</dt><dd><kbd>Q</kbd> / <kbd>E</kbd></dd></div>
+            <div><dt>Throttle</dt><dd><kbd>Shift</kbd> / <kbd>Ctrl</kbd></dd></div>
+            <div><dt>WEP Boost</dt><dd><kbd>X</kbd></dd></div>
+            <div><dt>Flaps / Gear</dt><dd><kbd>F</kbd> / <kbd>G</kbd></dd></div>
+            <div><dt>Brakes / Drop</dt><dd><kbd>B</kbd> / <kbd>Space</kbd></dd></div>
+            <div><dt>View / Menu</dt><dd><kbd>C</kbd> / <kbd>P</kbd></dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <footer class="briefing-footer">
+        <span class="status-tag">OFFLINE AVIONICS READY</span>
+        <span class="footer-hint">Press <kbd>P</kbd> or <kbd>Esc</kbd> anytime to toggle Hangar Briefing · <kbd>M</kbd> for Mouse Yoke</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Sortie Debrief Modal -->
+  <section id="debriefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="debriefTitle">
+    <div class="debrief-card">
+      <p id="debriefEyebrow" class="eyebrow">SORTIE LOG</p>
+      <h2 id="debriefTitle">Sortie Complete</h2>
+      <p id="debriefSummary" class="debrief-summary"></p>
+      <div id="debriefStats" class="debrief-stats"></div>
+      <div class="debrief-actions">
+        <button id="debriefNextBtn" type="button" class="btn btn-primary">Next Sortie</button>
+        <button id="debriefRetryBtn" type="button" class="btn btn-secondary">Fly Again</button>
+        <button id="debriefBriefingBtn" type="button" class="btn btn-secondary">Hangar Briefing</button>
+      </div>
+    </div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <script type="module" src="./src/main-flight.js"></script>
+</body>
+</html>

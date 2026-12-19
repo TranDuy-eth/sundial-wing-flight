@@ -1,0 +1,6 @@
+[
+  { "name": "1-chase-rings.jpg", "query": "?shot=chase&seed=1" },
+  { "name": "2-cockpit-approach.jpg", "query": "?shot=cockpit&seed=1" },
+  { "name": "3-canyon-sortie.jpg", "query": "?shot=canyon&seed=1" },
+  { "name": "4-hangar-briefing.jpg", "query": "?shot=briefing&seed=1" }
+]
