@@ -1,538 +1,356 @@
-const PALETTE = {
-  brass: '#d8a648',
-  brassDim: 'rgba(216, 166, 72, 0.42)',
-  emerald: '#4ef2b4',
-  emeraldDim: 'rgba(78, 242, 180, 0.25)',
-  vermilion: '#e0533c',
-  parchment: '#f5efe2',
-  slate: '#101923',
-  slateDeck: 'rgba(13, 21, 30, 0.92)',
-  canopyOlive: '#1f2922',
-  canopyHighlight: '#36453a',
+const P = {
+  brass: '#d8a648', brassDim: 'rgba(216,166,72,0.42)', emerald: '#4ef2b4',
+  vermilion: '#e0533c', parchment: '#f5efe2', slate: '#101923',
+  slateDeck: 'rgba(13,21,30,0.90)', olive: '#1f2922', oliveHi: '#36453a',
 };
+const FM = "'Consolas','SFMono-Regular',ui-monospace,monospace";
+const FU = "'Segoe UI',system-ui,sans-serif";
+const FS = "Georgia,'Palatino Linotype',serif";
+const TAU = Math.PI * 2, clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-const FONT_MONO = "'Consolas', 'SFMono-Regular', ui-monospace, monospace";
-const FONT_UI = "'Segoe UI', system-ui, sans-serif";
-const FONT_SERIF = "Georgia, 'Palatino Linotype', serif";
-
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
+function rr(c, x, y, w, h, r) {
+  const k = Math.min(r, w * 0.5, h * 0.5);
+  c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w - k, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + k); c.lineTo(x + w, y + h - k);
+  c.quadraticCurveTo(x + w, y + h, x + w - k, y + h); c.lineTo(x + k, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - k); c.lineTo(x, y + k);
+  c.quadraticCurveTo(x, y, x + k, y); c.closePath();
+}
+function panel(c, x, y, w, h, r, fill, stroke, lw = 1.2) {
+  rr(c, x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+function txt(c, s, x, y, font, fill, align = 'left', base = 'middle') {
+  c.font = font; c.fillStyle = fill; c.textAlign = align; c.textBaseline = base; c.fillText(s, x, y);
+}
+function ln(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+function circ(c, x, y, r, fill, stroke, lw = 1) {
+  c.beginPath(); c.arc(x, y, r, 0, TAU);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
 }
 
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
+function getTopObjectiveLabel(m) {
+  const s = m?.sortie, rings = m?.rings || [], idx = m?.activeRingIndex ?? 0;
+  if (!s) return m?.sortieLabel ? `${m.sortieLabel} · ${m.progressLabel || 'RING 1/6'}` : 'SUNDIAL WING';
+  if (s.id === 'halcyon-mail') return idx >= rings.length ? 'FINAL APPROACH · RWY 14' : `HALCYON MAIL · RING ${idx + 1}/${rings.length || 6}`;
+  if (s.id === 'cragwatch-drop') {
+    const dzs = m?.dropZones || [];
+    if ((m?.dropsRemaining ?? 0) > 0 && dzs.length > 0) return `GORGE RESCUE · DROP ${Math.min(dzs.length - m.dropsRemaining + 1, dzs.length)}/${dzs.length}`;
+    return idx >= rings.length ? 'FINAL APPROACH · RWY 36' : `GORGE RESCUE · RING ${idx + 1}/${rings.length || 4}`;
+  }
+  if (s.id === 'solstice-thermal') return idx >= rings.length ? 'SOLSTICE ATOLL · RWY 36' : `SOLSTICE ATOLL · RING ${idx + 1}/${rings.length || 5}`;
+  return `${s.code || 'SORTIE'} · RING ${Math.min(idx + 1, rings.length)}/${rings.length}`;
 }
 
-function drawPanel(ctx, x, y, w, h, r, fill, stroke, lw = 1.2) {
-  roundRectPath(ctx, x, y, w, h, r);
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
-}
-function drawRivet(ctx, x, y) {
-  ctx.fillStyle = '#4c5b50'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(245, 239, 226, 0.35)'; ctx.beginPath(); ctx.arc(x - 0.6, y - 0.6, 0.9, 0, Math.PI * 2); ctx.fill();
-}
-
-/**
- * Creates the 2x HiDPI Canvas 2D cockpit & collimated HUD overlay.
- */
 export function createCockpitHud(canvas) {
-  const ctx = canvas.getContext('2d');
-  let width = 1280;
-  let height = 800;
-  let dpr = 2;
+  const c = canvas.getContext('2d');
+  let W = 1280, H = 800, dpr = 2, mapCvs = null;
 
   function resize() {
-    width = Math.max(320, window.innerWidth || 1280);
-    height = Math.max(240, window.innerHeight || 800);
+    W = Math.max(320, window.innerWidth || 1280); H = Math.max(240, window.innerHeight || 800);
     dpr = Math.max(2, window.devicePixelRatio || 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
   }
-
   resize();
 
-  function drawCanopyFrame(deckTop, headingDeg = 0) {
-    ctx.save();
-    const pW = 16, archH = 18;
-    ctx.fillStyle = PALETTE.canopyOlive; ctx.strokeStyle = PALETTE.canopyHighlight; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(pW * 1.4, 0); ctx.lineTo(pW, deckTop); ctx.lineTo(0, deckTop); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(width, 0); ctx.lineTo(width - pW * 1.4, 0); ctx.lineTo(width - pW, deckTop); ctx.lineTo(width, deckTop); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#18201b'; ctx.fillRect(0, 0, width, archH);
-    ctx.strokeStyle = PALETTE.canopyHighlight; ctx.beginPath(); ctx.moveTo(0, archH); ctx.lineTo(width, archH); ctx.stroke();
-
-    drawPanel(ctx, width * 0.5 - 48, 1.5, 96, 15, 4, '#121915', PALETTE.brassDim, 1.2);
-    const magDeg = Math.round(((headingDeg % 360) + 360) % 360);
-    const dirLabel = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(magDeg / 45) % 8];
-    ctx.fillStyle = PALETTE.brass; ctx.font = `700 9px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`WET ${dirLabel} ${String(magDeg).padStart(3, '0')}°`, width * 0.5, 9.5);
-
-    drawRivet(ctx, pW * 0.55, 10); drawRivet(ctx, width - pW * 0.55, 10);
-    drawRivet(ctx, pW * 0.5, deckTop - 14); drawRivet(ctx, width - pW * 0.5, deckTop - 14);
-    for (let y = 64; y < deckTop - 40; y += 84) { drawRivet(ctx, pW * 0.5, y); drawRivet(ctx, width - pW * 0.5, y); }
-    ctx.restore();
-  }
-
-  function drawCompassTape(headingDeg) {
-    const tapeW = Math.min(340, width * 0.3), cx = width * 0.5, y = 34;
-    ctx.save();
-    drawPanel(ctx, cx - tapeW * 0.5, y - 16, tapeW, 30, 5, 'rgba(16, 25, 35, 0.72)', PALETTE.brassDim, 1);
-    ctx.beginPath(); ctx.rect(cx - tapeW * 0.5 + 4, y - 15, tapeW - 8, 28); ctx.clip();
-    const cardinals = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
-    ctx.font = `600 10px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    for (let d = Math.floor(headingDeg - 55); d <= Math.ceil(headingDeg + 55); d++) {
-      if (d % 5 !== 0) continue;
-      const norm = ((d % 360) + 360) % 360, x = cx + (d - headingDeg) * 3.2, isMajor = norm % 15 === 0;
-      ctx.strokeStyle = isMajor ? PALETTE.emerald : 'rgba(78, 242, 180, 0.45)'; ctx.lineWidth = isMajor ? 1.5 : 1;
-      ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.lineTo(x, y - (isMajor ? 4 : 8)); ctx.stroke();
-      if (cardinals[norm]) { ctx.fillStyle = PALETTE.brass; ctx.fillText(cardinals[norm], x, y - 2); }
-      else if (norm % 30 === 0) { ctx.fillStyle = PALETTE.emerald; ctx.fillText(String(norm).padStart(3, '0'), x, y - 2); }
+  function drawCanopyFrame(deckTop, hdg = 0) {
+    c.save(); const pW = 14, aH = 16;
+    c.fillStyle = P.olive; c.strokeStyle = P.oliveHi; c.lineWidth = 1.4;
+    for (const [x0, x1, x2] of [[0, pW * 1.4, pW], [W, W - pW * 1.4, W - pW]]) {
+      c.beginPath(); c.moveTo(x0, 0); c.lineTo(x1, 0); c.lineTo(x2, deckTop); c.lineTo(x0, deckTop); c.closePath(); c.fill(); c.stroke();
     }
-    ctx.restore();
-    const hdgText = `HDG ${String(Math.round(((headingDeg % 360) + 360) % 360)).padStart(3, '0')}°`;
-    drawPanel(ctx, cx - 44, y + 16, 88, 20, 4, 'rgba(16, 25, 35, 0.88)', PALETTE.emerald, 1.2);
-    ctx.fillStyle = PALETTE.emerald; ctx.font = `700 11px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(hdgText, cx, y + 26);
+    c.fillStyle = '#18201b'; c.fillRect(0, 0, W, aH); c.strokeStyle = P.oliveHi; ln(c, 0, aH, W, aH);
+    panel(c, W * 0.5 - 48, 1.5, 96, 13, 4, '#121915', P.brassDim, 1.1);
+    const mag = Math.round(((hdg % 360) + 360) % 360);
+    txt(c, `WET ${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(mag / 45) % 8]} ${String(mag).padStart(3, '0')}°`, W * 0.5, 8.5, `700 9px ${FM}`, P.brass, 'center');
+    for (const rx of [pW * 0.55, W - pW * 0.55]) circ(c, rx, 8, 2, '#4c5b50');
+    c.restore();
   }
 
-  let terrainMapCanvas = null;
+  function drawCompassTape(hdg) {
+    const tW = Math.min(340, W * 0.32), cx = W * 0.5, y = 32;
+    c.save();
+    panel(c, cx - tW * 0.5, y - 15, tW, 28, 5, 'rgba(16,25,35,0.76)', P.brassDim, 1);
+    c.beginPath(); c.rect(cx - tW * 0.5 + 4, y - 14, tW - 8, 26); c.clip();
+    const card = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+    for (let d = Math.floor(hdg - 55); d <= Math.ceil(hdg + 55); d++) {
+      if (d % 5 !== 0) continue;
+      const n = ((d % 360) + 360) % 360, x = cx + (d - hdg) * 3.2, maj = n % 15 === 0;
+      c.strokeStyle = maj ? P.emerald : 'rgba(78,242,180,0.45)'; c.lineWidth = maj ? 1.5 : 1;
+      ln(c, x, y - 12, x, y - (maj ? 4 : 8));
+      if (card[n]) txt(c, card[n], x, y - 2, `700 11px ${FM}`, P.brass, 'center', 'top');
+      else if (n % 30 === 0) txt(c, String(n).padStart(3, '0'), x, y - 2, `700 11px ${FM}`, P.emerald, 'center', 'top');
+    }
+    c.restore();
+    panel(c, cx - 46, y + 15, 92, 20, 4, 'rgba(16,25,35,0.90)', P.emerald, 1.3);
+    txt(c, `HDG ${String(Math.round(((hdg % 360) + 360) % 360)).padStart(3, '0')}°`, cx, y + 25, `700 12px ${FM}`, P.emerald, 'center');
+  }
 
-  function bakeTerrainMinimap(getTerrainHeight) {
-    if (typeof document === 'undefined' || typeof getTerrainHeight !== 'function') return null;
-    const size = 84;
-    const off = document.createElement('canvas');
-    off.width = off.height = size;
-    const octx = off.getContext('2d');
-    const img = octx.createImageData(size, size);
-    const d = img.data;
-    for (let py = 0; py < size; py++) {
-      const wz = -2800 + ((py + 0.5) / size) * 5600;
-      for (let px = 0; px < size; px++) {
-        const h = getTerrainHeight(-2800 + ((px + 0.5) / size) * 5600, wz);
+  function bakeMap(getH) {
+    if (typeof document === 'undefined' || typeof getH !== 'function') return null;
+    const sz = 84, off = document.createElement('canvas'); off.width = off.height = sz;
+    const oc = off.getContext('2d'), img = oc.createImageData(sz, sz), d = img.data;
+    for (let py = 0; py < sz; py++) {
+      const wz = -2800 + ((py + 0.5) / sz) * 5600;
+      for (let px = 0; px < sz; px++) {
+        const h = getH(-2800 + ((px + 0.5) / sz) * 5600, wz);
         const rgb = h < -14 ? [12, 37, 61] : h < 0 ? [28, 94, 122] : h < 10 ? [200, 176, 130] : h < 135 ? [46, 106, 58] : h < 230 ? [138, 146, 154] : [232, 240, 250];
-        const i = (py * size + px) * 4;
-        d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255;
+        const i = (py * sz + px) * 4; d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255;
       }
     }
-    octx.putImageData(img, 0, 0);
-    return off;
+    oc.putImageData(img, 0, 0); return off;
   }
 
   function drawTopBadges(mission) {
-    const label = mission?.sortie?.title
-      ? `${mission.sortie.code || 'SORTIE'} · RING ${Math.min((mission.activeRingIndex ?? 0) + 1, mission.rings?.length ?? 6)}/${mission.rings?.length ?? 6}`
-      : mission?.sortieLabel ? `${mission.sortieLabel} · ${mission.progressLabel || 'RING 1/6'}` : 'SUNDIAL WING';
-    ctx.font = `700 11px ${FONT_MONO}`;
-    const pillW = Math.max(185, ctx.measureText(label).width + 28);
-    roundRectPath(ctx, 26, 28, pillW, 28, 5);
-    ctx.fillStyle = 'rgba(16, 25, 35, 0.82)';
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.brass;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.brass;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 38, 42);
+    const label = getTopObjectiveLabel(mission), sub = '[C] VIEW · [P] BRIEFING';
+    c.save(); c.font = `700 12px ${FM}`; const w1 = c.measureText(label).width;
+    c.font = `600 9px ${FM}`; const pw = Math.max(200, Math.max(w1, c.measureText(sub).width) + 26);
+    panel(c, 24, 24, pw, 42, 6, 'rgba(16,25,35,0.86)', P.brass, 1.3);
+    txt(c, label, 36, 38, `700 12px ${FM}`, P.brass);
+    txt(c, sub, 36, 54, `600 9px ${FM}`, 'rgba(245,239,226,0.70)');
+    c.restore();
   }
 
-  function drawTacticalMinimap(state, mission, runways, getTerrainHeight) {
-    const cardW = 140, cardH = 158, cardX = width - 162, cardY = 18, footerH = 22, footerY = cardY + cardH - footerH;
-    ctx.save();
-    roundRectPath(ctx, cardX, cardY, cardW, cardH, 7);
-    ctx.fillStyle = 'rgba(12, 19, 27, 0.90)';
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.brass;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+  function drawMinimap(state, mission, runways, getH) {
+    const cW = 140, cH = 156, cX = W - 160, cY = 18, fH = 22, fY = cY + cH - fH;
+    c.save(); panel(c, cX, cY, cW, cH, 7, 'rgba(12,19,27,0.90)', P.brass, 1.5);
+    const mS = 124, mX = cX + 8, mY = cY + 6, mCx = mX + 62, mCy = mY + 62;
+    const toR = (wx, wz) => ({ x: mX + ((wx + 2800) / 5600) * mS, y: mY + ((wz + 2800) / 5600) * mS });
+    if (!mapCvs && typeof getH === 'function') mapCvs = bakeMap(getH);
 
-    const mapSize = 124, mapX = cardX + 8, mapY = cardY + 6;
-    const mapCx = mapX + 62, mapCy = mapY + 62;
-    const toRadar = (wx, wz) => ({ x: mapX + ((wx + 2800) / 5600) * mapSize, y: mapY + ((wz + 2800) / 5600) * mapSize });
-
-    if (!terrainMapCanvas && typeof getTerrainHeight === 'function') terrainMapCanvas = bakeTerrainMinimap(getTerrainHeight);
-
-    ctx.save();
-    roundRectPath(ctx, mapX, mapY, mapSize, mapSize, 4);
-    ctx.clip();
-    if (terrainMapCanvas) ctx.drawImage(terrainMapCanvas, mapX, mapY, mapSize, mapSize);
-    else { ctx.fillStyle = '#0c253d'; ctx.fillRect(mapX, mapY, mapSize, mapSize); }
-
-    ctx.strokeStyle = 'rgba(216, 166, 72, 0.32)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(mapCx, mapCy, mapSize * 0.36, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.brass;
-    ctx.font = `700 8px ${FONT_MONO}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText('N', mapCx, mapY + 3);
+    c.save(); rr(c, mX, mY, mS, mS, 4); c.clip();
+    if (mapCvs) c.drawImage(mapCvs, mX, mY, mS, mS); else { c.fillStyle = '#0c253d'; c.fillRect(mX, mY, mS, mS); }
+    circ(c, mCx, mCy, mS * 0.36, null, 'rgba(216,166,72,0.32)', 1);
+    txt(c, 'N', mCx, mY + 3, `700 8px ${FM}`, P.brass, 'center', 'top');
 
     if (Array.isArray(runways)) {
       for (const rwy of runways) {
-        const pt = toRadar(rwy.x ?? 0, rwy.z ?? 0);
-        const barLen = Math.max(9, ((rwy.length ?? rwy.lengthM ?? 500) / 5600) * mapSize);
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.rotate(rwy.headingRad ?? rwy.yaw ?? 0);
-        ctx.fillStyle = PALETTE.parchment;
-        ctx.strokeStyle = PALETTE.brass;
-        ctx.lineWidth = 1;
-        ctx.fillRect(-1.5, -barLen * 0.5, 3, barLen);
-        ctx.strokeRect(-1.5, -barLen * 0.5, 3, barLen);
-        ctx.restore();
+        const pt = toR(rwy.x ?? 0, rwy.z ?? 0), len = Math.max(9, ((rwy.length ?? rwy.lengthM ?? 500) / 5600) * mS);
+        c.save(); c.translate(pt.x, pt.y); c.rotate(rwy.headingRad ?? rwy.yaw ?? 0);
+        c.fillStyle = P.parchment; c.strokeStyle = P.brass; c.lineWidth = 1;
+        c.fillRect(-1.5, -len * 0.5, 3, len); c.strokeRect(-1.5, -len * 0.5, 3, len); c.restore();
         const code = String(rwy.code || rwy.name || '').replace(/\D+/g, '').slice(-2);
-        if (code) {
-          ctx.fillStyle = 'rgba(245, 239, 226, 0.85)';
-          ctx.font = `700 7px ${FONT_MONO}`;
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(code, pt.x + 4, pt.y - 4);
-        }
+        if (code) txt(c, code, pt.x + 4, pt.y - 4, `700 8px ${FM}`, 'rgba(245,239,226,0.88)');
       }
     }
 
-    const rings = Array.isArray(mission?.rings) ? mission.rings : [];
-    const activeIdx = mission?.activeRingIndex ?? 0;
+    const rings = Array.isArray(mission?.rings) ? mission.rings : [], aIdx = mission?.activeRingIndex ?? 0;
     if (rings.length > 1) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(92, 225, 230, 0.48)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      rings.forEach((r, i) => { const p = toRadar(r.x ?? 0, r.z ?? 0); i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); });
-      ctx.stroke();
-      ctx.restore();
+      c.save(); c.strokeStyle = 'rgba(92,225,230,0.48)'; c.lineWidth = 1; c.setLineDash([3, 3]); c.beginPath();
+      rings.forEach((r, i) => { const p = toR(r.x ?? 0, r.z ?? 0); i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y); });
+      c.stroke(); c.restore();
     }
-
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
     rings.forEach((r, i) => {
-      const p = toRadar(r.x ?? 0, r.z ?? 0);
-      const cleared = Boolean(r.cleared) || i < activeIdx;
-      if (i === activeIdx && !cleared) {
-        ctx.strokeStyle = PALETTE.brass; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 4.2 + pulse * 2.2, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = PALETTE.brass; ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
-      } else if (cleared) {
-        ctx.fillStyle = 'rgba(245, 239, 226, 0.32)'; ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2); ctx.fill();
-      } else {
-        ctx.strokeStyle = '#5ce1e6'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.stroke();
-      }
+      const p = toR(r.x ?? 0, r.z ?? 0), cl = Boolean(r.cleared) || i < aIdx;
+      if (i === aIdx && !cl) { circ(c, p.x, p.y, 4.2 + pulse * 2.2, null, P.brass, 1.6); circ(c, p.x, p.y, 2.2, P.brass); }
+      else if (cl) circ(c, p.x, p.y, 1.8, 'rgba(245,239,226,0.32)');
+      else circ(c, p.x, p.y, 2.5, null, '#5ce1e6', 1.2);
     });
-
     for (const dz of (Array.isArray(mission?.dropZones) ? mission.dropZones : [])) {
-      const p = toRadar(dz.x ?? 0, dz.z ?? 0);
-      ctx.fillStyle = dz.dropped ? 'rgba(78, 242, 180, 0.35)' : PALETTE.emerald;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 3.5); ctx.lineTo(p.x + 3.5, p.y); ctx.lineTo(p.x, p.y + 3.5); ctx.lineTo(p.x - 3.5, p.y);
-      ctx.closePath(); ctx.fill();
+      const p = toR(dz.x ?? 0, dz.z ?? 0);
+      c.fillStyle = dz.dropped ? 'rgba(78,242,180,0.35)' : P.emerald;
+      c.beginPath(); c.moveTo(p.x, p.y - 3.5); c.lineTo(p.x + 3.5, p.y); c.lineTo(p.x, p.y + 3.5); c.lineTo(p.x - 3.5, p.y); c.closePath(); c.fill();
     }
+    const ac = toR(state?.x ?? 0, state?.z ?? 0);
+    c.save(); c.translate(clamp(ac.x, mX + 5, mX + mS - 5), clamp(ac.y, mY + 5, mY + mS - 5));
+    c.rotate(((state?.headingDeg ?? 0) * Math.PI) / 180);
+    c.fillStyle = P.emerald; c.strokeStyle = '#091118'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(0, -5.5); c.lineTo(4.2, 4.5); c.lineTo(0, 2.2); c.lineTo(-4.2, 4.5); c.closePath(); c.fill(); c.stroke();
+    c.restore(); c.restore();
 
-    const acPt = toRadar(state?.x ?? 0, state?.z ?? 0);
-    ctx.save();
-    ctx.translate(clamp(acPt.x, mapX + 5, mapX + mapSize - 5), clamp(acPt.y, mapY + 5, mapY + mapSize - 5));
-    ctx.rotate(((state?.headingDeg ?? 0) * Math.PI) / 180);
-    ctx.fillStyle = PALETTE.emerald; ctx.strokeStyle = '#091118'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(0, -5.5); ctx.lineTo(4.2, 4.5); ctx.lineTo(0, 2.2); ctx.lineTo(-4.2, 4.5); ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
-    ctx.restore();
-
-    ctx.strokeStyle = PALETTE.brassDim;
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cardX + 4, footerY); ctx.lineTo(cardX + cardW - 4, footerY); ctx.stroke();
-
-    const windDir = Math.round(state?.windDirDeg ?? mission?.sortie?.windDirDeg ?? 240);
-    const windKt = Math.round(state?.windSpeedKt ?? state?.windKt ?? mission?.sortie?.windKt ?? 6);
-    ctx.fillStyle = PALETTE.parchment;
-    ctx.font = `700 10px ${FONT_MONO}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`WIND ${String(windDir).padStart(3, '0')}° · ${windKt} KT`, cardX + cardW * 0.5, footerY + footerH * 0.5 + 0.5);
-    ctx.restore();
+    c.strokeStyle = P.brassDim; c.lineWidth = 1; ln(c, cX + 4, fY, cX + cW - 4, fY);
+    const wDir = Math.round(state?.windDirDeg ?? mission?.sortie?.windDirDeg ?? 240);
+    const wKt = Math.round(state?.windSpeedKt ?? state?.windKt ?? mission?.sortie?.windKt ?? 6);
+    txt(c, `WIND ${String(wDir).padStart(3, '0')}° · ${wKt} KT`, cX + cW * 0.5, fY + fH * 0.5 + 0.5, `700 10px ${FM}`, P.parchment, 'center');
+    c.restore();
   }
 
-  function drawSpeedAndAltTapes(airspeedKt, altitudeFt, vsiFpm, deckTop) {
-    const midY = (deckTop + 60) * 0.5;
-    const tapeH = Math.min(220, deckTop - 160);
-    const topY = midY - tapeH * 0.5;
-
-    const sx = 34;
-    ctx.save();
-    drawPanel(ctx, sx, topY, 68, tapeH, 4, 'rgba(16, 25, 35, 0.62)', 'rgba(78, 242, 180, 0.32)', 1);
-    ctx.beginPath(); ctx.rect(sx + 1, topY + 2, 66, tapeH - 4); ctx.clip();
-    ctx.font = `600 10px ${FONT_MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    for (let s = Math.floor((airspeedKt - 45) / 10) * 10; s <= Math.ceil((airspeedKt + 45) / 10) * 10; s += 10) {
-      if (s < 0) continue;
-      const y = midY - (s - airspeedKt) * 2.4;
-      ctx.strokeStyle = 'rgba(78, 242, 180, 0.5)';
-      ctx.beginPath(); ctx.moveTo(sx + 54, y); ctx.lineTo(sx + 66, y); ctx.stroke();
-      if (s % 20 === 0) { ctx.fillStyle = 'rgba(245, 239, 226, 0.8)'; ctx.fillText(String(s), sx + 8, y); }
-    }
-    ctx.restore();
-    drawPanel(ctx, sx - 4, midY - 14, 86, 28, 4, 'rgba(16, 25, 35, 0.92)', PALETTE.emerald, 1.4);
-    ctx.fillStyle = PALETTE.emerald; ctx.font = `700 12px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`SPD ${Math.round(airspeedKt)} KT`, sx + 39, midY);
-
-    const ax = width - 102;
-    ctx.save();
-    drawPanel(ctx, ax, topY, 68, tapeH, 4, 'rgba(16, 25, 35, 0.62)', 'rgba(78, 242, 180, 0.32)', 1);
-    ctx.beginPath(); ctx.rect(ax + 1, topY + 2, 66, tapeH - 4); ctx.clip();
-    ctx.font = `600 10px ${FONT_MONO}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (let a = Math.floor((altitudeFt - 400) / 100) * 100; a <= Math.ceil((altitudeFt + 400) / 100) * 100; a += 100) {
-      if (a < 0) continue;
-      const y = midY - (a - altitudeFt) * 0.22;
-      ctx.strokeStyle = 'rgba(78, 242, 180, 0.5)';
-      ctx.beginPath(); ctx.moveTo(ax + 2, y); ctx.lineTo(ax + 14, y); ctx.stroke();
-      if (a % 200 === 0) { ctx.fillStyle = 'rgba(245, 239, 226, 0.8)'; ctx.fillText(String(a), ax + 60, y); }
-    }
-    ctx.restore();
-    drawPanel(ctx, ax - 16, midY - 14, 92, 28, 4, 'rgba(16, 25, 35, 0.92)', PALETTE.emerald, 1.4);
-    ctx.fillStyle = PALETTE.emerald; ctx.font = `700 11px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`ALT ${Math.round(altitudeFt).toLocaleString('en-US')}`, ax + 30, midY);
-
-    const vsiSign = vsiFpm >= 0 ? '+' : '';
-    drawPanel(ctx, ax - 16, midY + 18, 92, 20, 4, 'rgba(16, 25, 35, 0.88)', vsiFpm < -600 ? PALETTE.vermilion : PALETTE.brassDim, 1);
-    ctx.fillStyle = vsiFpm < -600 ? PALETTE.vermilion : PALETTE.parchment;
-    ctx.font = `600 10px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`VSI ${vsiSign}${Math.round(vsiFpm)} FPM`, ax + 30, midY + 28);
+  function drawTapes(spd, alt, vsi, dTop) {
+    const midY = (dTop + 68) * 0.5, tH = Math.min(210, Math.max(120, dTop - 165)), topY = midY - tH * 0.5, sx = 30, ax = W - 96;
+    const drawTape = (x, val, step, maj, scale, align, tx) => {
+      c.save(); panel(c, x, topY, 66, tH, 4, 'rgba(16,25,35,0.66)', 'rgba(78,242,180,0.34)', 1);
+      c.beginPath(); c.rect(x + 1, topY + 2, 64, tH - 4); c.clip();
+      const span = step * 5;
+      for (let v = Math.floor((val - span) / step) * step; v <= Math.ceil((val + span) / step) * step; v += step) {
+        if (v < 0) continue;
+        const y = midY - (v - val) * scale;
+        c.strokeStyle = 'rgba(78,242,180,0.52)'; ln(c, align === 'left' ? x + 52 : x + 2, y, align === 'left' ? x + 64 : x + 14, y);
+        if (v % maj === 0) txt(c, String(v), x + tx, y, `700 11px ${FM}`, 'rgba(245,239,226,0.86)', align);
+      }
+      c.restore();
+    };
+    drawTape(sx, spd, 10, 20, 2.4, 'left', 8);
+    panel(c, sx - 4, midY - 14, 92, 28, 4, 'rgba(16,25,35,0.94)', P.emerald, 1.4);
+    txt(c, `SPD ${Math.round(spd)} KT`, sx + 42, midY, `700 12px ${FM}`, P.emerald, 'center');
+    drawTape(ax, alt, 100, 200, 0.22, 'right', 58);
+    panel(c, ax - 24, midY - 14, 98, 28, 4, 'rgba(16,25,35,0.94)', P.emerald, 1.4);
+    txt(c, `ALT ${Math.round(alt).toLocaleString('en-US')}`, ax + 25, midY, `700 12px ${FM}`, P.emerald, 'center');
+    panel(c, ax - 24, midY + 18, 98, 21, 4, 'rgba(16,25,35,0.90)', vsi < -600 ? P.vermilion : P.brassDim, 1);
+    txt(c, `VSI ${vsi >= 0 ? '+' : ''}${Math.round(vsi)}`, ax + 25, midY + 28.5, `700 11px ${FM}`, vsi < -600 ? P.vermilion : P.parchment, 'center');
   }
 
-  function drawPitchLadderAndFpv(pitchRad, rollRad, deckTop) {
-    const cx = width * 0.5, cy = (deckTop + 40) * 0.48, pitchDeg = (pitchRad * 180) / Math.PI;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(cx - 170, cy - 135, 340, 270); ctx.clip();
-    ctx.translate(cx, cy); ctx.rotate(-rollRad);
-    ctx.strokeStyle = 'rgba(78, 242, 180, 0.65)'; ctx.fillStyle = 'rgba(78, 242, 180, 0.85)';
-    ctx.font = `600 10px ${FONT_MONO}`; ctx.lineWidth = 1.3;
+  function drawPitchFpv(pitchRad, rollRad, deckTop) {
+    const cx = W * 0.5, cy = (deckTop + 40) * 0.48, pDeg = (pitchRad * 180) / Math.PI;
+    c.save(); c.beginPath(); c.rect(cx - 170, cy - 130, 340, 260); c.clip();
+    c.translate(cx, cy); c.rotate(-rollRad); c.strokeStyle = 'rgba(78,242,180,0.65)'; c.lineWidth = 1.3;
     for (let deg = -30; deg <= 30; deg += 10) {
-      const y = (pitchDeg - deg) * 4.5;
-      if (Math.abs(y) > 130) continue;
-      if (deg === 0) {
-        ctx.beginPath(); ctx.moveTo(-88, y); ctx.lineTo(-28, y); ctx.moveTo(28, y); ctx.lineTo(88, y); ctx.stroke();
-      } else {
-        ctx.setLineDash(deg < 0 ? [5, 4] : []);
-        const tick = deg > 0 ? 6 : -6;
-        ctx.beginPath(); ctx.moveTo(-54, y); ctx.lineTo(-20, y); ctx.lineTo(-20, y + tick);
-        ctx.moveTo(54, y); ctx.lineTo(20, y); ctx.lineTo(20, y + tick); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.textAlign = 'right'; ctx.fillText(String(deg), -58, y + 3);
-        ctx.textAlign = 'left'; ctx.fillText(String(deg), 58, y + 3);
+      const y = (pDeg - deg) * 4.5; if (Math.abs(y) > 125) continue;
+      if (deg === 0) { ln(c, -88, y, -28, y); ln(c, 28, y, 88, y); }
+      else {
+        c.setLineDash(deg < 0 ? [5, 4] : []); const tk = deg > 0 ? 6 : -6;
+        c.beginPath(); c.moveTo(-54, y); c.lineTo(-20, y); c.lineTo(-20, y + tk);
+        c.moveTo(54, y); c.lineTo(20, y); c.lineTo(20, y + tk); c.stroke(); c.setLineDash([]);
+        txt(c, String(deg), -58, y + 3, `700 11px ${FM}`, 'rgba(78,242,180,0.88)', 'right', 'alphabetic');
+        txt(c, String(deg), 58, y + 3, `700 11px ${FM}`, 'rgba(78,242,180,0.88)', 'left', 'alphabetic');
       }
     }
-    ctx.restore();
-    ctx.save();
-    ctx.strokeStyle = PALETTE.emerald; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2);
-    ctx.moveTo(cx - 18, cy); ctx.lineTo(cx - 8, cy); ctx.moveTo(cx + 8, cy); ctx.lineTo(cx + 18, cy); ctx.moveTo(cx, cy - 14); ctx.lineTo(cx, cy - 8);
-    ctx.stroke();
-    ctx.restore();
+    c.restore();
+    c.save(); circ(c, cx, cy, 8, null, P.emerald, 1.6);
+    ln(c, cx - 18, cy, cx - 8, cy); ln(c, cx + 8, cy, cx + 18, cy); ln(c, cx, cy - 14, cx, cy - 8);
+    c.restore();
   }
 
-  function drawObjectiveMarker(projectedTarget, deckTop) {
-    if (!projectedTarget) return;
-    const { x, y, visible, distanceM, label } = projectedTarget;
-    const distText = `${Math.round(distanceM)}m`;
-    ctx.save();
-    if (visible && y < deckTop - 16) {
-      ctx.translate(x, y);
-      ctx.strokeStyle = PALETTE.brass; ctx.fillStyle = 'rgba(216, 166, 72, 0.16)'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(11, 0); ctx.lineTo(0, 11); ctx.lineTo(-11, 0); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.font = `700 11px ${FONT_MONO}`; ctx.fillStyle = PALETTE.brass; ctx.textAlign = 'center';
-      ctx.fillText(`◆ ${distText}`, 0, 24);
-      if (label) { ctx.fillStyle = PALETTE.parchment; ctx.font = `600 10px ${FONT_UI}`; ctx.fillText(label, 0, -17); }
+  function drawObjMarker(t, deckTop) {
+    if (!t) return;
+    const dStr = `◆ ${Math.round(t.distanceM)}m`;
+    c.save();
+    if (t.visible && t.y < deckTop - 16) {
+      c.translate(t.x, t.y); c.strokeStyle = P.brass; c.fillStyle = 'rgba(216,166,72,0.16)'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(0, -11); c.lineTo(11, 0); c.lineTo(0, 11); c.lineTo(-11, 0); c.closePath(); c.fill(); c.stroke();
+      txt(c, dStr, 0, 24, `700 11px ${FM}`, P.brass, 'center', 'alphabetic');
+      if (t.label) txt(c, t.label, 0, -17, `600 10px ${FU}`, P.parchment, 'center', 'alphabetic');
     } else {
-      ctx.translate(clamp(x, 44, width - 44), clamp(y, 72, deckTop - 28));
-      ctx.fillStyle = PALETTE.vermilion; ctx.font = `700 11px ${FONT_MONO}`; ctx.textAlign = 'center';
-      ctx.fillText(`◆ ${distText}`, 0, 0);
+      c.translate(clamp(t.x, 44, W - 44), clamp(t.y, 72, deckTop - 28));
+      txt(c, dStr, 0, 0, `700 11px ${FM}`, P.vermilion, 'center', 'alphabetic');
     }
-    ctx.restore();
+    c.restore();
   }
 
   function drawDialBase(cx, cy, r, title) {
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#0c131b'; ctx.fill();
-    ctx.lineWidth = 2.4; ctx.strokeStyle = PALETTE.brass; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(245, 239, 226, 0.14)'; ctx.stroke();
-    ctx.fillStyle = 'rgba(245, 239, 226, 0.65)'; ctx.font = `600 8px ${FONT_MONO}`; ctx.textAlign = 'center';
-    ctx.fillText(title, cx, cy + r * 0.56);
-    ctx.restore();
+    circ(c, cx, cy, r, '#0c131b', P.brass, 2.1);
+    circ(c, cx, cy, r - 3, null, 'rgba(245,239,226,0.14)', 1);
+    txt(c, title, cx, cy + r * 0.56, `700 7.5px ${FM}`, 'rgba(245,239,226,0.72)', 'center', 'alphabetic');
   }
 
-  function drawAttitudeGauge(cx, cy, r, pitchRad, rollRad) {
-    drawDialBase(cx, cy, r, 'ATTITUDE');
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r - 4, 0, Math.PI * 2); ctx.clip();
-    ctx.translate(cx, cy); ctx.rotate(-rollRad);
-    const pitchPx = clamp(pitchRad * 34, -r * 0.7, r * 0.7);
-    ctx.fillStyle = '#244b66'; ctx.fillRect(-r, -r * 2 + pitchPx, r * 2, r * 2);
-    ctx.fillStyle = '#5a3e28'; ctx.fillRect(-r, pitchPx, r * 2, r * 2);
-    ctx.strokeStyle = PALETTE.parchment; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(-r, pitchPx); ctx.lineTo(r, pitchPx); ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = PALETTE.brass; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx - 14, cy); ctx.lineTo(cx - 4, cy); ctx.lineTo(cx, cy + 4); ctx.lineTo(cx + 4, cy); ctx.lineTo(cx + 14, cy); ctx.stroke();
+  function drawAttDial(cx, cy, r, pitchRad, rollRad) {
+    drawDialBase(cx, cy, r, 'ATT');
+    c.save(); c.beginPath(); c.arc(cx, cy, r - 4, 0, TAU); c.clip();
+    c.translate(cx, cy); c.rotate(-rollRad);
+    const pPx = clamp(pitchRad * 28, -r * 0.7, r * 0.7);
+    c.fillStyle = '#244b66'; c.fillRect(-r, -r * 2 + pPx, r * 2, r * 2);
+    c.fillStyle = '#5a3e28'; c.fillRect(-r, pPx, r * 2, r * 2);
+    c.strokeStyle = P.parchment; c.lineWidth = 1.3; ln(c, -r, pPx, r, pPx);
+    c.restore();
+    c.strokeStyle = P.brass; c.lineWidth = 1.8;
+    c.beginPath(); c.moveTo(cx - 11, cy); c.lineTo(cx - 3, cy); c.lineTo(cx, cy + 3); c.lineTo(cx + 3, cy); c.lineTo(cx + 11, cy); c.stroke();
   }
 
-  function drawNeedleGauge(cx, cy, r, title, valueText, normFrac, accent = PALETTE.emerald) {
+  function drawNeedleDial(cx, cy, r, title, val, norm, acc = P.emerald) {
     drawDialBase(cx, cy, r, title);
-    const startA = Math.PI * 0.75, sweep = Math.PI * 1.5;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(245, 239, 226, 0.25)'; ctx.lineWidth = 1.5;
-    for (let i = 0; i <= 8; i++) {
-      const a = startA + (sweep * i) / 8;
-      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (r - 9), cy + Math.sin(a) * (r - 9)); ctx.lineTo(cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4)); ctx.stroke();
+    const sA = Math.PI * 0.75, sw = Math.PI * 1.5;
+    c.save(); c.strokeStyle = 'rgba(245,239,226,0.25)'; c.lineWidth = 1.3;
+    for (let i = 0; i <= 8; i++) { const a = sA + (sw * i) / 8; ln(c, cx + Math.cos(a) * (r - 8), cy + Math.sin(a) * (r - 8), cx + Math.cos(a) * (r - 3.5), cy + Math.sin(a) * (r - 3.5)); }
+    const ang = sA + sw * clamp(norm, 0, 1);
+    c.strokeStyle = acc; c.lineWidth = 2; ln(c, cx, cy, cx + Math.cos(ang) * (r - 7), cy + Math.sin(ang) * (r - 7));
+    txt(c, val, cx, cy - 4, `700 10px ${FM}`, P.parchment, 'center', 'alphabetic');
+    c.restore();
+  }
+
+  function drawHdgDial(cx, cy, r, hdg) {
+    drawDialBase(cx, cy, r, 'HDG');
+    c.save(); c.translate(cx, cy); c.rotate((-hdg * Math.PI) / 180);
+    c.strokeStyle = P.emerald; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(0, -r + 7); c.lineTo(4.5, 3); c.lineTo(-4.5, 3); c.closePath(); c.stroke();
+    c.restore();
+    txt(c, `${String(Math.round(((hdg % 360) + 360) % 360)).padStart(3, '0')}°`, cx, cy + 4, `700 10px ${FM}`, P.brass, 'center', 'alphabetic');
+  }
+
+  function drawRadio(rx, ry, rw, rh, mission, pilotImg) {
+    panel(c, rx, ry, rw, rh, 7, 'rgba(10,16,23,0.88)', P.brassDim, 1);
+    const sz = Math.min(46, rh - 14), ix = rx + 9, iy = ry + (rh - sz) * 0.5;
+    if (pilotImg?.complete && pilotImg.naturalWidth > 0) {
+      c.save(); rr(c, ix, iy, sz, sz, 5); c.clip(); c.drawImage(pilotImg, ix, iy, sz, sz); c.restore();
+    } else { c.fillStyle = '#1b2836'; c.fillRect(ix, iy, sz, sz); }
+    panel(c, ix, iy, sz, sz, 5, null, P.brass, 1);
+    const tx = ix + sz + 10, maxW = rw - sz - 26;
+    txt(c, (mission?.radioSpeaker || 'CAPT. MIRA · SUNDIAL-1').toUpperCase(), tx, ry + 8, `700 10px ${FM}`, P.brass, 'left', 'top');
+    c.fillStyle = P.parchment; c.font = `400 11px ${FS}`;
+    let line = '', row = 0;
+    for (const w of String(mission?.radioMessage || 'Cleared for archipelago courier run.').split(/\s+/)) {
+      const t = line ? `${line} ${w}` : w;
+      if (c.measureText(t).width > maxW && line) { c.fillText(line, tx, ry + 23 + row * 13); if (++row >= 3) return; line = w; }
+      else line = t;
     }
-    const angle = startA + sweep * clamp(normFrac, 0, 1);
-    ctx.strokeStyle = accent; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(angle) * (r - 8), cy + Math.sin(angle) * (r - 8)); ctx.stroke();
-    ctx.fillStyle = PALETTE.parchment; ctx.font = `700 10px ${FONT_MONO}`; ctx.textAlign = 'center';
-    ctx.fillText(valueText, cx, cy - 6);
-    ctx.restore();
+    if (line && row < 3) c.fillText(line, tx, ry + 23 + row * 13);
   }
 
-  function drawHeadingGauge(cx, cy, r, headingDeg) {
-    drawDialBase(cx, cy, r, 'COMPASS');
-    ctx.save();
-    ctx.translate(cx, cy); ctx.rotate((-headingDeg * Math.PI) / 180);
-    ctx.strokeStyle = PALETTE.emerald; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(0, -r + 8); ctx.lineTo(5, 4); ctx.lineTo(-5, 4); ctx.closePath(); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = PALETTE.brass; ctx.font = `700 10px ${FONT_MONO}`; ctx.textAlign = 'center';
-    ctx.fillText(`${String(Math.round(((headingDeg % 360) + 360) % 360)).padStart(3, '0')}°`, cx, cy + 4);
-  }
+  function drawDeck(state, controls, mission, pilotImg, camMode) {
+    const gearOn = Boolean(state?.gear ?? state?.gearDown ?? controls?.gear);
+    const flapsOn = Boolean(state?.flaps ?? ((state?.flapsLevel ?? 0) > 0 || controls?.flaps));
+    const fuelPct = Math.round(state?.fuelPct ?? (state?.fuel ?? 1) * 100);
+    const integ = clamp(state?.integrity ?? (state?.integrityPct ?? 100) / 100, 0, 1);
 
-  function drawAvionicsDeck(state, controls, mission, pilotImg) {
-    const deckH = 122, deckTop = height - deckH, deckW = Math.min(1160, width - 24), deckX = (width - deckW) * 0.5;
-    ctx.save();
-    drawPanel(ctx, deckX, deckTop, deckW, deckH - 8, 10, PALETTE.slateDeck, PALETTE.brass, 1.6);
+    if (camMode === 'cockpit') {
+      const sw = Math.min(480, W - 36), sh = 82, sx = W - sw - 18, sy = H - sh - 10;
+      c.save(); panel(c, sx, sy, sw, sh, 8, P.slateDeck, P.brass, 1.4);
+      txt(c, `GEAR ${gearOn ? 'DN' : 'UP'} · FLAPS ${flapsOn ? 'FULL' : 'UP'} · FUEL ${fuelPct}% · AIRFRAME ${Math.round(integ * 100)}%`, sx + 12, sy + 7, `700 10px ${FM}`, gearOn ? P.emerald : P.brass, 'left', 'top');
+      drawRadio(sx + 8, sy + 22, sw - 16, sh - 28, mission, pilotImg);
+      c.restore(); return;
+    }
 
-    const gaugeR = 38, gaugeY = deckTop + 56, startGX = deckX + 64, gapGX = 94;
-    const airspeedKt = state?.airspeedKt ?? state?.speedKt ?? 140;
-    const altitudeFt = state?.altitudeFt ?? 1200;
-    const headingDeg = state?.headingDeg ?? 0;
-    const throttle = state?.throttle ?? 0.72;
-    const fuel = state?.fuel ?? 1.0;
-    const gearOn = state?.gear ?? state?.gearDown ?? controls?.gear ?? false;
-    const flapsOn = state?.flaps ?? ((state?.flapsLevel ?? 0) > 0 || Boolean(controls?.flaps));
+    const dH = 92, dTop = H - dH, dW = Math.min(1040, W - 32), dX = (W - dW) * 0.5;
+    c.save(); panel(c, dX, dTop, dW, dH - 8, 9, P.slateDeck, P.brass, 1.5);
+    const cmp = dW < 840, r = cmp ? 27 : 31, gy = dTop + 42, gx0 = dX + (cmp ? 42 : 50), gap = cmp ? 64 : 76;
+    const spd = state?.airspeedKt ?? state?.speedKt ?? 140, alt = state?.altitudeFt ?? 1200, thr = state?.throttle ?? 0.72;
 
-    drawAttitudeGauge(startGX, gaugeY, gaugeR, state?.pitch ?? 0, state?.roll ?? 0);
-    drawNeedleGauge(startGX + gapGX, gaugeY, gaugeR, 'AIRSPEED', `${Math.round(airspeedKt)}`, airspeedKt / 220);
-    drawNeedleGauge(startGX + gapGX * 2, gaugeY, gaugeR, 'ALTITUDE', `${Math.round(altitudeFt)}`, (altitudeFt % 2000) / 2000);
-    drawHeadingGauge(startGX + gapGX * 3, gaugeY, gaugeR, headingDeg);
-    drawNeedleGauge(startGX + gapGX * 4, gaugeY, gaugeR, 'THR / FUEL', `${Math.round(throttle * 100)}%`, throttle, fuel < 0.2 ? PALETTE.vermilion : PALETTE.brass);
+    drawAttDial(gx0, gy, r, state?.pitch ?? 0, state?.roll ?? 0);
+    drawNeedleDial(gx0 + gap, gy, r, 'IAS', `${Math.round(spd)}`, spd / 220);
+    drawNeedleDial(gx0 + gap * 2, gy, r, 'ALT', `${Math.round(alt)}`, (alt % 2000) / 2000);
+    drawHdgDial(gx0 + gap * 3, gy, r, state?.headingDeg ?? 0);
+    drawNeedleDial(gx0 + gap * 4, gy, r, 'THR', `${Math.round(thr * 100)}%`, thr, fuelPct < 20 ? P.vermilion : P.brass);
 
-    const annX = startGX + gapGX * 4 + 62, annW = 86, annH = 21;
-    const annunciators = [
-      { label: 'GEAR', active: Boolean(gearOn), color: PALETTE.emerald },
-      { label: 'FLAPS', active: Boolean(flapsOn), color: PALETTE.brass },
-      { label: 'WEP', active: Boolean(state?.wep || controls?.wep), color: PALETTE.vermilion },
-      { label: 'THERMAL', active: Boolean(state?.inThermal), color: PALETTE.emerald },
-    ];
-    annunciators.forEach((ann, i) => {
-      const ax = annX + (i % 2) * (annW + 8), ay = deckTop + 26 + Math.floor(i / 2) * (annH + 10);
-      const fill = !ann.active ? 'rgba(245, 239, 226, 0.04)' : ann.label === 'WEP' ? 'rgba(224, 83, 60, 0.22)' : ann.label === 'FLAPS' ? 'rgba(216, 166, 72, 0.2)' : 'rgba(78, 242, 180, 0.14)';
-      drawPanel(ctx, ax, ay, annW, annH, 4, fill, ann.active ? ann.color : 'rgba(245, 239, 226, 0.18)', 1.2);
-      ctx.fillStyle = ann.active ? ann.color : 'rgba(245, 239, 226, 0.42)';
-      ctx.font = `700 10px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(ann.label, ax + annW * 0.5, ay + annH * 0.5);
+    const annX = gx0 + gap * 4 + (cmp ? 40 : 48), annW = cmp ? 66 : 74, annH = 19;
+    [
+      { l: 'GEAR', on: gearOn, c: P.emerald, bg: 'rgba(78,242,180,0.14)' },
+      { l: 'FLAPS', on: flapsOn, c: P.brass, bg: 'rgba(216,166,72,0.20)' },
+      { l: 'WEP', on: Boolean(state?.wep || controls?.wep), c: P.vermilion, bg: 'rgba(224,83,60,0.24)' },
+      { l: 'THERM', on: Boolean(state?.inThermal), c: P.emerald, bg: 'rgba(78,242,180,0.14)' },
+    ].forEach((a, i) => {
+      const ax = annX + (i % 2) * (annW + 6), ay = dTop + 12 + Math.floor(i / 2) * (annH + 6);
+      panel(c, ax, ay, annW, annH, 4, a.on ? a.bg : 'rgba(245,239,226,0.04)', a.on ? a.c : 'rgba(245,239,226,0.18)', 1.1);
+      txt(c, a.l, ax + annW * 0.5, ay + annH * 0.5, `700 9.5px ${FM}`, a.on ? a.c : 'rgba(245,239,226,0.45)', 'center');
     });
 
-    const barX = annX, barY = deckTop + 88, barW = annW * 2 + 8, integrity = clamp(state?.integrity ?? 1, 0, 1);
-    ctx.fillStyle = 'rgba(245, 239, 226, 0.1)'; ctx.fillRect(barX, barY, barW, 6);
-    ctx.fillStyle = integrity > 0.35 ? PALETTE.emerald : PALETTE.vermilion; ctx.fillRect(barX, barY, barW * integrity, 6);
-    ctx.fillStyle = 'rgba(245, 239, 226, 0.72)'; ctx.font = `600 9px ${FONT_MONO}`; ctx.textAlign = 'left';
-    ctx.fillText(`AIRFRAME ${Math.round(integrity * 100)}%`, barX, barY + 14);
-
-    const radioX = barX + barW + 18, radioW = Math.max(200, deckX + deckW - radioX - 14);
-    if (radioW >= 180) {
-      drawPanel(ctx, radioX, deckTop + 14, radioW, deckH - 36, 7, 'rgba(10, 16, 23, 0.85)', PALETTE.brassDim, 1);
-      const imgSize = 54, imgX = radioX + 10, imgY = deckTop + 26;
-      if (pilotImg && pilotImg.complete && pilotImg.naturalWidth > 0) {
-        ctx.save(); roundRectPath(ctx, imgX, imgY, imgSize, imgSize, 5); ctx.clip(); ctx.drawImage(pilotImg, imgX, imgY, imgSize, imgSize); ctx.restore();
-      } else { ctx.fillStyle = '#1b2836'; ctx.fillRect(imgX, imgY, imgSize, imgSize); }
-      drawPanel(ctx, imgX, imgY, imgSize, imgSize, 5, null, PALETTE.brass, 1);
-
-      const textX = imgX + imgSize + 10, textMaxW = radioW - imgSize - 28;
-      ctx.fillStyle = PALETTE.brass; ctx.font = `700 10px ${FONT_MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillText((mission?.radioSpeaker || 'CAPT. MIRA · SUNDIAL-1').toUpperCase(), textX, deckTop + 24);
-      ctx.fillStyle = PALETTE.parchment; ctx.font = `400 11px ${FONT_SERIF}`;
-      wrapText(ctx, mission?.radioMessage || 'Cleared for archipelago courier run. Keep airspeed above stall.', textX, deckTop + 42, textMaxW, 14, 3);
-    }
-    ctx.restore();
-  }
-
-  function wrapText(context, text, x, y, maxW, lineH, maxLines) {
-    const words = String(text).split(/\s+/);
-    let line = '', row = 0;
-    for (const w of words) {
-      const test = line ? `${line} ${w}` : w;
-      if (context.measureText(test).width > maxW && line) {
-        context.fillText(line, x, y + row * lineH);
-        if (++row >= maxLines) return;
-        line = w;
-      } else line = test;
-    }
-    if (line && row < maxLines) context.fillText(line, x, y + row * lineH);
+    const bW = annW * 2 + 6, bY = dTop + 62;
+    c.fillStyle = 'rgba(245,239,226,0.12)'; c.fillRect(annX, bY, bW, 5);
+    c.fillStyle = integ > 0.35 ? P.emerald : P.vermilion; c.fillRect(annX, bY, bW * integ, 5);
+    txt(c, `AIRFRAME ${Math.round(integ * 100)}%`, annX, bY + 7, `700 9px ${FM}`, 'rgba(245,239,226,0.78)', 'left', 'top');
+    const rX = annX + bW + 14, rW = dX + dW - rX - 10;
+    if (rW >= 165) drawRadio(rX, dTop + 10, rW, dH - 28, mission, pilotImg);
+    c.restore();
   }
 
   function render({ state, controls, mission, cameraMode, projectedTarget, pilotImg, runways, getTerrainHeight }) {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
-    const deckTop = height - 122;
-    const headingDeg = state?.headingDeg ?? 0;
-
-    if (cameraMode === 'cockpit') {
-      drawCanopyFrame(deckTop, headingDeg);
+    c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    const dTop = H - 92, hdg = state?.headingDeg ?? 0, spd = state?.airspeedKt ?? state?.speedKt ?? 140;
+    if (cameraMode === 'cockpit') drawCanopyFrame(dTop, hdg);
+    drawCompassTape(hdg); drawTopBadges(mission); drawMinimap(state, mission, runways, getTerrainHeight);
+    drawTapes(spd, state?.altitudeFt ?? 1200, state?.vsiFpm ?? 0, dTop);
+    drawPitchFpv(state?.pitch ?? 0, state?.roll ?? 0, dTop); drawObjMarker(projectedTarget, dTop);
+    if (spd < 58 && !state?.onGround) {
+      panel(c, W * 0.5 - 74, dTop - 32, 148, 22, 4, 'rgba(224,83,60,0.9)', null);
+      txt(c, 'STALL WARNING', W * 0.5, dTop - 21, `700 11px ${FM}`, P.parchment, 'center');
+    } else if (spd > 215) {
+      panel(c, W * 0.5 - 74, dTop - 32, 148, 22, 4, 'rgba(216,166,72,0.92)', null);
+      txt(c, 'OVERSPEED', W * 0.5, dTop - 21, `700 11px ${FM}`, P.slate, 'center');
     }
-
-    const airspeedKt = state?.airspeedKt ?? state?.speedKt ?? 140;
-    const altitudeFt = state?.altitudeFt ?? 1200;
-    const vsiFpm = state?.vsiFpm ?? 0;
-
-    drawCompassTape(headingDeg);
-    drawTopBadges(mission);
-    drawTacticalMinimap(state, mission, runways, getTerrainHeight);
-    drawSpeedAndAltTapes(airspeedKt, altitudeFt, vsiFpm, deckTop);
-    drawPitchLadderAndFpv(state?.pitch ?? 0, state?.roll ?? 0, deckTop);
-    drawObjectiveMarker(projectedTarget, deckTop);
-
-    if (airspeedKt < 58 && !(state?.onGround)) {
-      drawPanel(ctx, width * 0.5 - 74, deckTop - 34, 148, 22, 4, 'rgba(224, 83, 60, 0.9)', null);
-      ctx.fillStyle = PALETTE.parchment; ctx.font = `700 11px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('STALL WARNING', width * 0.5, deckTop - 23);
-    } else if (airspeedKt > 215) {
-      drawPanel(ctx, width * 0.5 - 74, deckTop - 34, 148, 22, 4, 'rgba(216, 166, 72, 0.92)', null);
-      ctx.fillStyle = PALETTE.slate; ctx.font = `700 11px ${FONT_MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('OVERSPEED', width * 0.5, deckTop - 23);
-    }
-
-    drawAvionicsDeck(state, controls, mission, pilotImg);
-
-    ctx.restore();
+    drawDeck(state, controls, mission, pilotImg, cameraMode);
+    c.restore();
   }
 
-  return {
-    render,
-    resize,
-  };
+  return { render, resize };
 }
