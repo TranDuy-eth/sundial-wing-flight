@@ -107,7 +107,9 @@ async function boot() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const camera = new THREE.PerspectiveCamera(
     60,
@@ -118,6 +120,11 @@ async function boot() {
 
   const world = createWorldScene(textures);
   const scene = world.scene || world;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  if (world.skyEnvScene) {
+    scene.environment = pmrem.fromScene(world.skyEnvScene, 0.035).texture;
+  }
+  pmrem.dispose();
   const aircraft = createAircraftRig(textures);
   const aircraftGroup = aircraft.group || aircraft.root || aircraft;
   scene.add(aircraftGroup);
@@ -274,11 +281,11 @@ async function boot() {
     }
 
     aircraftGroup.visible = true;
-    const chaseOffset = new THREE.Vector3(0, 3.3, 14.5);
+    const chaseOffset = new THREE.Vector3(-1.25, 3.45, 13.6);
     const desiredPos = chaseOffset.applyQuaternion(quat).add(pos);
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
-    const desiredLook = pos.clone().add(fwd.multiplyScalar(36)).add(up.multiplyScalar(1.45));
+    const desiredLook = pos.clone().add(fwd.multiplyScalar(44)).add(up.multiplyScalar(1.55));
 
     if (!camInitialized || immediate) {
       camPosSmooth.copy(desiredPos);
@@ -329,6 +336,7 @@ async function boot() {
 
     const clearedCount = missionRuntime?.rings?.filter((r) => r.cleared).length ?? 0;
     const totalRings = missionRuntime?.rings?.length ?? 0;
+    window.__FLIGHT_CLEARANCE_M__ = Math.round((camera.position.y - getTerrainHeight(camera.position.x, camera.position.z)) * 10) / 10;
     window.__FLIGHT_STATE__ = {
       sortieIndex: currentSortieIndex,
       cameraMode,
