@@ -1,8 +1,8 @@
 # Sundial Wing — Skyward Postal & Rescue Corps
 
-[![make.fun](https://make.fun/badge/bounty/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200)
-[![entry](https://make.fun/badge/entry/best-flight-game-20261219-1200/TranDuy-eth/sundial-wing-flight.svg)](https://make.fun/bounty/best-flight-game-20261219-1200)
-[![author](https://make.fun/badge/user/tranduy-eth.svg)](https://make.fun/@tranduy-eth)
+[![make.fun · best-flight-game-20261219-1200](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
+[![rank](https://make.fun/badge/best-flight-game-20261219-1200/TranDuy-eth/sundial-wing-flight/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
+[![reward](https://make.fun/badge/best-flight-game-20261219-1200/TranDuy-eth/sundial-wing-flight/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 
 An original offline 3D desktop browser flight game built for [make.fun `best-flight-game-20261219-1200`](https://make.fun/bounty/best-flight-game-20261219-1200).
 
