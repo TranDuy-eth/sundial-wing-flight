@@ -7,52 +7,8 @@ import { createFlightAudio } from './flight-audio.js';
 import { createInputControls } from './input-controls.js';
 import { createCockpitHud } from './cockpit-hud.js';
 
-const V3 = THREE.Vector3;
-const ART_FILES = {
-  skyPanorama: './assets/art/sky-panorama.jpg',
-  terrainAlbedo: './assets/art/terrain-albedo.jpg',
-  waterCaustics: './assets/art/water-caustics.jpg',
-  wingLivery: './assets/art/wing-livery.jpg',
-  pilotPortrait: './assets/art/pilot-portrait.jpg',
-  corpsCrest: './assets/art/corps-crest.jpg',
-};
-
-const loadImage = (src) => new Promise((resolve) => {
-  const img = new Image();
-  img.onload = () => resolve(img);
-  img.onerror = () => resolve(null);
-  img.src = src;
-});
-
-async function preloadArtAssets() {
-  const entries = await Promise.all(Object.entries(ART_FILES).map(async ([k, s]) => [k, await loadImage(s)]));
-  return Object.fromEntries(entries);
-}
-
-function makeTex(img, repeat = false, isSky = false) {
-  if (!img) return null;
-  const t = new THREE.Texture(img);
-  t.colorSpace = THREE.SRGBColorSpace;
-  if (isSky) { t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(2, 1); }
-  else if (repeat) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
-  t.needsUpdate = true;
-  return t;
-}
-
-function projectToScreen(worldPos, camera, width, height) {
-  if (!worldPos) return null;
-  const v = worldPos.clone().project(camera);
-  const x = (v.x * 0.5 + 0.5) * width;
-  const y = (-v.y * 0.5 + 0.5) * height;
-  return { x, y, visible: v.z < 1 && x >= 36 && x <= width - 36 && y >= 54 && y <= height - 104 };
-}
-
-const mapControls = (c) => ({
-  pitchInput: c?.pitch ?? 0, rollInput: c?.roll ?? 0, yawInput: c?.yaw ?? 0,
-  throttleDelta: c?.throttleDelta ?? 0, wep: Boolean(c?.wep), brakes: Boolean(c?.brakes),
-});
-
-async function boot() {
+export async function launchSundialWingFlightSim() {
+  const V3 = THREE.Vector3;
   const $ = (id) => document.getElementById(id);
   const glCanvas = $('glCanvas'), hudCanvas = $('hudCanvas');
   const briefingModal = $('briefingModal'), debriefModal = $('debriefModal'), sortieListEl = $('sortieList');
@@ -72,13 +28,32 @@ async function boot() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.10;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const camera = new THREE.PerspectiveCamera(60, Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight), 0.5, 18000);
   const world = createWorldScene(textures);
   const scene = world.scene || world;
+
+  const hemiLight = scene.children.find((o) => o.isHemisphereLight);
+  if (hemiLight) {
+    hemiLight.color.set('#9ec5f8');
+    hemiLight.groundColor.set('#5c4938');
+    hemiLight.intensity = 0.95;
+  } else {
+    scene.add(new THREE.HemisphereLight('#9ec5f8', '#5c4938', 0.95));
+  }
+  const sunLight = scene.children.find((o) => o.isDirectionalLight);
+  if (sunLight) {
+    sunLight.color.set('#ffd398');
+    sunLight.intensity = 2.55;
+  } else {
+    const dl = new THREE.DirectionalLight('#ffd398', 2.55);
+    dl.position.set(1400, 720, -1950);
+    scene.add(dl);
+  }
+
   const pmrem = new THREE.PMREMGenerator(renderer);
   if (world.skyEnvScene) scene.environment = pmrem.fromScene(world.skyEnvScene, 0.035).texture;
   pmrem.dispose();
@@ -176,8 +151,8 @@ async function boot() {
     if (cameraMode === 'cockpit') {
       aircraftGroup.visible = true;
       aircraft.setCockpitView?.(true);
-      const eyeWorld = (aircraft.cockpitEyeOffset || new V3(0, 1.26, -0.52)).clone().applyQuaternion(quat).add(pos);
-      const fwd = new V3(0, -0.008, -1).normalize().applyQuaternion(quat);
+      const eyeWorld = (aircraft.cockpitEyeOffset || new V3(0, 1.24, -0.44)).clone().applyQuaternion(quat).add(pos);
+      const fwd = new V3(0, -0.012, -1).normalize().applyQuaternion(quat);
       camera.position.copy(eyeWorld);
       camera.up.copy(new V3(0, 1, 0).applyQuaternion(quat));
       camera.lookAt(eyeWorld.clone().add(fwd.multiplyScalar(120)));
@@ -187,11 +162,19 @@ async function boot() {
     aircraftGroup.visible = true;
     aircraft.setCockpitView?.(false);
     const isHeroChase = shotParam === 'chase';
-    const chaseOffset = isHeroChase ? new V3(-3.4, 3.65, 13.6) : new V3(-1.25, 3.45, 13.6);
+    const isAtollFlare = shotParam === 'atoll';
+    const chaseOffset = isHeroChase
+      ? new V3(-3.4, 3.65, 13.6)
+      : isAtollFlare
+        ? new V3(-4.2, 2.8, 12.2)
+        : new V3(-1.25, 3.45, 13.6);
     const desiredPos = chaseOffset.applyQuaternion(quat).add(pos);
     const fwd = new V3(0, 0, -1).applyQuaternion(quat), up = new V3(0, 1, 0).applyQuaternion(quat), right = new V3(1, 0, 0).applyQuaternion(quat);
-    const desiredLook = pos.clone().add(fwd.multiplyScalar(44)).add(up.multiplyScalar(isHeroChase ? 2.4 : 1.55));
+    const desiredLook = pos.clone()
+      .add(fwd.multiplyScalar(isAtollFlare ? 38 : 44))
+      .add(up.multiplyScalar(isHeroChase ? 2.4 : isAtollFlare ? 1.4 : 1.55));
     if (isHeroChase) desiredLook.add(right.multiplyScalar(18.5));
+    else if (isAtollFlare) desiredLook.add(right.multiplyScalar(4.5));
 
     if (!camInitialized || immediate) {
       camPosSmooth.copy(desiredPos);
@@ -289,7 +272,7 @@ async function boot() {
       if (outcome && (outcome.completed || outcome.crashed || outcome.status === 'completed' || outcome.status === 'crashed')) {
         setDebriefOpen(true, outcome);
       }
-      audio?.update?.(flightState, mapped, dt);
+      audio?.update?.(flightState, dt);
     }
     updateAircraftTransform(dt, mapped);
     updateCamera(false);
@@ -298,4 +281,48 @@ async function boot() {
   requestAnimationFrame(tick);
 }
 
-boot().catch((err) => console.error('Sundial Wing boot error:', err));
+const ART_FILES = {
+  skyPanorama: './assets/art/sky-panorama.jpg',
+  terrainAlbedo: './assets/art/terrain-albedo.jpg',
+  waterCaustics: './assets/art/water-caustics.jpg',
+  wingLivery: './assets/art/wing-livery.jpg',
+  pilotPortrait: './assets/art/pilot-portrait.jpg',
+  corpsCrest: './assets/art/corps-crest.jpg',
+};
+
+const loadImage = (src) => new Promise((resolve) => {
+  const img = new Image();
+  img.onload = () => resolve(img);
+  img.onerror = () => resolve(null);
+  img.src = src;
+});
+
+async function preloadArtAssets() {
+  const entries = await Promise.all(Object.entries(ART_FILES).map(async ([k, s]) => [k, await loadImage(s)]));
+  return Object.fromEntries(entries);
+}
+
+function makeTex(img, repeat = false, isSky = false) {
+  if (!img) return null;
+  const t = new THREE.Texture(img);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (isSky) { t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(2, 1); }
+  else if (repeat) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; }
+  t.needsUpdate = true;
+  return t;
+}
+
+function projectToScreen(worldPos, camera, width, height) {
+  if (!worldPos) return null;
+  const v = worldPos.clone().project(camera);
+  const x = (v.x * 0.5 + 0.5) * width;
+  const y = (-v.y * 0.5 + 0.5) * height;
+  return { x, y, visible: v.z < 1 && x >= 36 && x <= width - 36 && y >= 54 && y <= height - 104 };
+}
+
+const mapControls = (c) => ({
+  pitchInput: c?.pitch ?? 0, rollInput: c?.roll ?? 0, yawInput: c?.yaw ?? 0,
+  throttleDelta: c?.throttleDelta ?? 0, wep: Boolean(c?.wep), brakes: Boolean(c?.brakes),
+});
+
+launchSundialWingFlightSim().catch((err) => console.error('Sundial Wing boot error:', err));

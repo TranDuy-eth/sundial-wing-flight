@@ -6,118 +6,6 @@
  *   forward horizontal = (sin(yaw), 0, -cos(yaw))
  */
 
-export const M_TO_FT = 3.28084;
-export const MS_TO_KT = 1.94384;
-export const MS_TO_FPM = 196.8504;
-export const KT_TO_MS = 1 / MS_TO_KT;
-export const GRAVITY = 9.80665;
-
-const AERO = {
-  cleanStallKt: 48,
-  flaps1StallKt: 43,
-  fullFlapsStallKt: 39,
-  cruiseKt: 155,
-  wepKt: 195,
-  overspeedKt: 202,
-  maxPitchRad: 0.72,
-  minPitchRad: -0.78,
-  maxRollRad: 1.28,
-  pitchRate: 1.45,
-  rollRate: 2.35,
-  yawRate: 0.82,
-  fuelBurnIdle: 0.04,
-  fuelBurnCruise: 0.22,
-  fuelBurnWep: 0.58
-};
-
-function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * clamp(t, 0, 1);
-}
-
-export function normalizeHeadingDeg(deg) {
-  return ((deg % 360) + 360) % 360;
-}
-
-export function yawToHeadingDeg(yaw) {
-  return normalizeHeadingDeg((yaw * 180) / Math.PI);
-}
-
-export function headingDegToYaw(deg) {
-  return (normalizeHeadingDeg(deg) * Math.PI) / 180;
-}
-
-export function getStallSpeedKt(flapsLevel) {
-  if (flapsLevel >= 2) return AERO.fullFlapsStallKt;
-  if (flapsLevel === 1) return AERO.flaps1StallKt;
-  return AERO.cleanStallKt;
-}
-
-/**
- * Resolves a runway's center, heading, length, width, and elevation
- * regardless of whether the terrain module uses center+heading or start/end endpoints.
- */
-function resolveRunwayGeometry(runway) {
-  if (!runway) return null;
-  let cx = runway.x ?? 0;
-  let cz = runway.z ?? 0;
-  let headingDeg = typeof runway.headingDeg === 'number'
-    ? runway.headingDeg
-    : typeof runway.headingRad === 'number'
-      ? normalizeHeadingDeg((runway.headingRad * 180) / Math.PI)
-      : 0;
-  let lengthM = runway.lengthM ?? runway.length ?? 520;
-  let widthM = runway.widthM ?? runway.width ?? 34;
-  let elevationM = runway.elevationM ?? runway.y ?? 4;
-
-  if (runway.start && runway.end) {
-    cx = (runway.start.x + runway.end.x) * 0.5;
-    cz = (runway.start.z + runway.end.z) * 0.5;
-    const dx = runway.end.x - runway.start.x;
-    const dz = runway.end.z - runway.start.z;
-    lengthM = Math.hypot(dx, dz);
-    headingDeg = normalizeHeadingDeg((Math.atan2(dx, -dz) * 180) / Math.PI);
-    elevationM = runway.elevationM ?? runway.start.y ?? runway.y ?? 4;
-  }
-
-  return {
-    id: runway.id || 'unknown',
-    cx,
-    cz,
-    headingDeg,
-    yaw: headingDegToYaw(headingDeg),
-    lengthM,
-    widthM,
-    elevationM
-  };
-}
-
-function findRunwayUnderAircraft(x, z, runways) {
-  if (!Array.isArray(runways)) return null;
-  for (let i = 0; i < runways.length; i++) {
-    const geom = resolveRunwayGeometry(runways[i]);
-    if (!geom) continue;
-    const dx = x - geom.cx;
-    const dz = z - geom.cz;
-    const fx = Math.sin(geom.yaw);
-    const fz = -Math.cos(geom.yaw);
-    const rx = Math.cos(geom.yaw);
-    const rz = Math.sin(geom.yaw);
-    const along = dx * fx + dz * fz;
-    const lateral = dx * rx + dz * rz;
-    if (
-      Math.abs(along) <= geom.lengthM * 0.5 + 14 &&
-      Math.abs(lateral) <= geom.widthM * 0.5 + 6
-    ) {
-      return geom;
-    }
-  }
-  return null;
-}
-
 export function createInitialFlightState(spawn = {}) {
   const yaw =
     spawn.yaw !== undefined
@@ -469,4 +357,112 @@ export function stepFlightPhysics(state, controls = {}, env = {}, dt = 1 / 60) {
   state.vsiFpm = state.vy * MS_TO_FPM;
 
   return state;
+}
+
+export const M_TO_FT = 3.28084;
+export const MS_TO_KT = 1.94384;
+export const MS_TO_FPM = 196.8504;
+export const KT_TO_MS = 1 / MS_TO_KT;
+export const GRAVITY = 9.80665;
+
+const AERO = {
+  cleanStallKt: 48,
+  flaps1StallKt: 43,
+  fullFlapsStallKt: 39,
+  cruiseKt: 155,
+  wepKt: 195,
+  overspeedKt: 202,
+  maxPitchRad: 0.72,
+  minPitchRad: -0.78,
+  maxRollRad: 1.28,
+  pitchRate: 1.45,
+  rollRate: 2.35,
+  yawRate: 0.82,
+  fuelBurnIdle: 0.04,
+  fuelBurnCruise: 0.22,
+  fuelBurnWep: 0.58
+};
+
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * clamp(t, 0, 1);
+}
+
+export function normalizeHeadingDeg(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+export function yawToHeadingDeg(yaw) {
+  return normalizeHeadingDeg((yaw * 180) / Math.PI);
+}
+
+export function headingDegToYaw(deg) {
+  return (normalizeHeadingDeg(deg) * Math.PI) / 180;
+}
+
+export function getStallSpeedKt(flapsLevel) {
+  if (flapsLevel >= 2) return AERO.fullFlapsStallKt;
+  if (flapsLevel === 1) return AERO.flaps1StallKt;
+  return AERO.cleanStallKt;
+}
+
+function resolveRunwayGeometry(runway) {
+  if (!runway) return null;
+  let cx = runway.x ?? 0;
+  let cz = runway.z ?? 0;
+  let headingDeg = typeof runway.headingDeg === 'number'
+    ? runway.headingDeg
+    : typeof runway.headingRad === 'number'
+      ? normalizeHeadingDeg((runway.headingRad * 180) / Math.PI)
+      : 0;
+  let lengthM = runway.lengthM ?? runway.length ?? 520;
+  let widthM = runway.widthM ?? runway.width ?? 34;
+  let elevationM = runway.elevationM ?? runway.y ?? 4;
+
+  if (runway.start && runway.end) {
+    cx = (runway.start.x + runway.end.x) * 0.5;
+    cz = (runway.start.z + runway.end.z) * 0.5;
+    const dx = runway.end.x - runway.start.x;
+    const dz = runway.end.z - runway.start.z;
+    lengthM = Math.hypot(dx, dz);
+    headingDeg = normalizeHeadingDeg((Math.atan2(dx, -dz) * 180) / Math.PI);
+    elevationM = runway.elevationM ?? runway.start.y ?? runway.y ?? 4;
+  }
+
+  return {
+    id: runway.id || 'unknown',
+    cx,
+    cz,
+    headingDeg,
+    yaw: headingDegToYaw(headingDeg),
+    lengthM,
+    widthM,
+    elevationM
+  };
+}
+
+function findRunwayUnderAircraft(x, z, runways) {
+  if (!Array.isArray(runways)) return null;
+  for (let i = 0; i < runways.length; i++) {
+    const geom = resolveRunwayGeometry(runways[i]);
+    if (!geom) continue;
+    const dx = x - geom.cx;
+    const dz = z - geom.cz;
+    const fx = Math.sin(geom.yaw);
+    const fz = -Math.cos(geom.yaw);
+    const rx = Math.cos(geom.yaw);
+    const rz = Math.sin(geom.yaw);
+    const along = dx * fx + dz * fz;
+    const lateral = dx * rx + dz * rz;
+    if (
+      Math.abs(along) <= geom.lengthM * 0.5 + 14 &&
+      Math.abs(lateral) <= geom.widthM * 0.5 + 6
+    ) {
+      return geom;
+    }
+  }
+  return null;
 }

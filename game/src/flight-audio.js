@@ -2,10 +2,6 @@
  * Sundial Wing — Zero-Asset Web Audio API Flight Synthesizer
  */
 
-function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
-}
-
 export function createFlightAudio() {
   let ctx = null;
   let masterGain = null;
@@ -254,4 +250,8 @@ export function createFlightAudio() {
     playGearOrFlap,
     playTouchdown
   };
+}
+
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
 }

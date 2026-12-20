@@ -1,49 +1,3 @@
-const P = {
-  brass: '#d8a648', brassDim: 'rgba(216,166,72,0.42)', emerald: '#4ef2b4',
-  vermilion: '#e0533c', parchment: '#f5efe2', slate: '#101923',
-  slateDeck: 'rgba(13,21,30,0.90)', olive: '#1f2922', oliveHi: '#36453a',
-};
-const FM = "'Consolas','SFMono-Regular',ui-monospace,monospace";
-const FU = "'Segoe UI',system-ui,sans-serif";
-const FS = "Georgia,'Palatino Linotype',serif";
-const TAU = Math.PI * 2, clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-
-function rr(c, x, y, w, h, r) {
-  const k = Math.min(r, w * 0.5, h * 0.5);
-  c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w - k, y);
-  c.quadraticCurveTo(x + w, y, x + w, y + k); c.lineTo(x + w, y + h - k);
-  c.quadraticCurveTo(x + w, y + h, x + w - k, y + h); c.lineTo(x + k, y + h);
-  c.quadraticCurveTo(x, y + h, x, y + h - k); c.lineTo(x, y + k);
-  c.quadraticCurveTo(x, y, x + k, y); c.closePath();
-}
-function panel(c, x, y, w, h, r, fill, stroke, lw = 1.2) {
-  rr(c, x, y, w, h, r);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
-}
-function txt(c, s, x, y, font, fill, align = 'left', base = 'middle') {
-  c.font = font; c.fillStyle = fill; c.textAlign = align; c.textBaseline = base; c.fillText(s, x, y);
-}
-function ln(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
-function circ(c, x, y, r, fill, stroke, lw = 1) {
-  c.beginPath(); c.arc(x, y, r, 0, TAU);
-  if (fill) { c.fillStyle = fill; c.fill(); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
-}
-
-function getTopObjectiveLabel(m) {
-  const s = m?.sortie, rings = m?.rings || [], idx = m?.activeRingIndex ?? 0;
-  if (!s) return m?.sortieLabel ? `${m.sortieLabel} · ${m.progressLabel || 'RING 1/6'}` : 'SUNDIAL WING';
-  if (s.id === 'halcyon-mail') return idx >= rings.length ? 'FINAL APPROACH · RWY 14' : `HALCYON MAIL · RING ${idx + 1}/${rings.length || 6}`;
-  if (s.id === 'cragwatch-drop') {
-    const dzs = m?.dropZones || [];
-    if ((m?.dropsRemaining ?? 0) > 0 && dzs.length > 0) return `GORGE RESCUE · DROP ${Math.min(dzs.length - m.dropsRemaining + 1, dzs.length)}/${dzs.length}`;
-    return idx >= rings.length ? 'FINAL APPROACH · RWY 36' : `GORGE RESCUE · RING ${idx + 1}/${rings.length || 4}`;
-  }
-  if (s.id === 'solstice-thermal') return idx >= rings.length ? 'SOLSTICE ATOLL · RWY 36' : `SOLSTICE ATOLL · RING ${idx + 1}/${rings.length || 5}`;
-  return `${s.code || 'SORTIE'} · RING ${Math.min(idx + 1, rings.length)}/${rings.length}`;
-}
-
 export function createCockpitHud(canvas) {
   const c = canvas.getContext('2d');
   let W = 1280, H = 800, dpr = 2, mapCvs = null;
@@ -104,13 +58,41 @@ export function createCockpitHud(canvas) {
     oc.putImageData(img, 0, 0); return off;
   }
 
-  function drawTopBadges(mission) {
+  function drawTopBadges(mission, isCockpit) {
     const label = getTopObjectiveLabel(mission), sub = '[C] VIEW · [P] BRIEFING';
     c.save(); c.font = `700 12px ${FM}`; const w1 = c.measureText(label).width;
     c.font = `600 9px ${FM}`; const pw = Math.max(200, Math.max(w1, c.measureText(sub).width) + 26);
     panel(c, 24, 24, pw, 42, 6, 'rgba(16,25,35,0.86)', P.brass, 1.3);
     txt(c, label, 36, 38, `700 12px ${FM}`, P.brass);
     txt(c, sub, 36, 54, `600 9px ${FM}`, 'rgba(245,239,226,0.70)');
+
+    if (isCockpit) {
+      const spk = (mission?.radioSpeaker || 'TOWER').toUpperCase();
+      const msg = String(mission?.radioMessage || 'Cleared for approach.');
+      const clrText = `${spk} · ${msg}`;
+      c.font = `600 9.5px ${FM}`;
+      const maxClrW = Math.min(340, Math.max(pw, W * 0.28));
+      let clipped = clrText;
+      while (c.measureText(clipped).width > maxClrW - 20 && clipped.length > 18) {
+        clipped = clipped.slice(0, -4) + '...';
+      }
+      panel(c, 24, 72, Math.max(pw, Math.min(maxClrW, c.measureText(clipped).width + 22)), 22, 5, 'rgba(12,19,27,0.84)', 'rgba(78,242,180,0.45)', 1);
+      txt(c, clipped, 34, 83, `600 9.5px ${FM}`, P.emerald);
+    }
+    c.restore();
+  }
+
+  function drawCockpitEyebrow(state, controls) {
+    const fuelPct = Math.round(state?.fuelPct ?? (state?.fuel ?? 1) * 100);
+    const flapsOn = Boolean(state?.flaps ?? ((state?.flapsLevel ?? 0) > 0 || controls?.flaps));
+    const gearOn = Boolean(state?.gear ?? state?.gearDown ?? controls?.gear);
+    const text = `FUEL ${fuelPct}% · FLAPS ${flapsOn ? 'FULL' : 'UP'} · GEAR ${gearOn ? 'DN' : 'UP'}`;
+    c.save();
+    c.font = `700 10px ${FM}`;
+    const pw = Math.max(220, c.measureText(text).width + 24);
+    const cx = W * 0.5, y = 74;
+    panel(c, cx - pw * 0.5, y, pw, 20, 5, 'rgba(12,19,27,0.82)', P.brassDim, 1.1);
+    txt(c, text, cx, y + 10, `700 10px ${FM}`, fuelPct <= 35 ? P.vermilion : gearOn ? P.emerald : P.brass, 'center');
     c.restore();
   }
 
@@ -193,12 +175,12 @@ export function createCockpitHud(canvas) {
     txt(c, `VSI ${vsi >= 0 ? '+' : ''}${Math.round(vsi)}`, ax + 25, midY + 28.5, `700 11px ${FM}`, vsi < -600 ? P.vermilion : P.parchment, 'center');
   }
 
-  function drawPitchFpv(pitchRad, rollRad, deckTop) {
-    const cx = W * 0.5, cy = (deckTop + 40) * 0.48, pDeg = (pitchRad * 180) / Math.PI;
-    c.save(); c.beginPath(); c.rect(cx - 170, cy - 130, 340, 260); c.clip();
-    c.translate(cx, cy); c.rotate(-rollRad); c.strokeStyle = 'rgba(78,242,180,0.65)'; c.lineWidth = 1.3;
+  function drawPitchFpv(pitchRad, rollRad, deckTop, isCockpit) {
+    const cx = W * 0.5, cy = isCockpit ? H * 0.43 : (deckTop + 40) * 0.48, pDeg = (pitchRad * 180) / Math.PI;
+    c.save(); c.beginPath(); c.rect(cx - 170, cy - 118, 340, 236); c.clip();
+    c.translate(cx, cy); c.rotate(-rollRad); c.strokeStyle = 'rgba(78,242,180,0.68)'; c.lineWidth = 1.3;
     for (let deg = -30; deg <= 30; deg += 10) {
-      const y = (pDeg - deg) * 4.5; if (Math.abs(y) > 125) continue;
+      const y = (pDeg - deg) * 4.5; if (Math.abs(y) > 112) continue;
       if (deg === 0) { ln(c, -88, y, -28, y); ln(c, 28, y, 88, y); }
       else {
         c.setLineDash(deg < 0 ? [5, 4] : []); const tk = deg > 0 ? 6 : -6;
@@ -288,19 +270,46 @@ export function createCockpitHud(canvas) {
     if (line && row < 3) c.fillText(line, tx, ry + 23 + row * 13);
   }
 
-  function drawDeck(state, controls, mission, pilotImg, camMode) {
+  function drawTelemetryCallout(state, mission, dTop) {
+    const fuelPct = Math.round(state?.fuelPct ?? 100);
+    const spd = state?.airspeedKt ?? state?.speedKt ?? 140;
+    let label = null, border = P.brass, fg = P.emerald, bg = 'rgba(13,21,30,0.86)';
+
+    if (state?.landingCallout || mission?.landingCallout) {
+      label = state?.landingCallout || mission?.landingCallout;
+    } else if (state?.onGround && state?.landedRunwayId) {
+      label = `TOUCHDOWN · ${state.touchdownFpm ?? 0} FPM · ${String(state.landedRunwayId).toUpperCase()}`;
+      border = P.emerald;
+    } else if (!state?.onGround && (state?.aglFt ?? 999) < 85 && state?.gearDown && (state?.flapsLevel ?? 0) > 0) {
+      label = `STABILIZED FLARE · ${Math.round(state?.vsiFpm ?? -135)} FPM · XWIND ${Math.round(state?.windKt ?? 9)} KT`;
+    } else if (mission?.events?.supplyDropped || (mission?.sortie?.id === 'cragwatch-drop' && (mission?.dropsRemaining ?? 2) < (mission?.dropZones?.length ?? 2))) {
+      label = `SUPPLY CRATE AWAY · FUEL ${fuelPct}%`;
+      fg = P.brass;
+    } else if (fuelPct <= 40 && !state?.onGround) {
+      label = `FUEL ${fuelPct}% · MANAGE THROTTLE`;
+      fg = P.brass;
+    }
+
+    if (state?.stallWarn && !state?.onGround && spd < 50) {
+      label = 'STALL WARNING'; border = P.vermilion; fg = P.parchment; bg = 'rgba(224,83,60,0.90)';
+    } else if (state?.overspeedWarn || spd > 215) {
+      label = 'OVERSPEED'; border = P.brass; fg = P.slate; bg = 'rgba(216,166,72,0.92)';
+    }
+
+    if (!label) return;
+    c.save();
+    c.font = `700 11px ${FM}`;
+    const pw = Math.max(168, c.measureText(label).width + 28);
+    panel(c, W * 0.5 - pw * 0.5, dTop - 32, pw, 23, 5, bg, border, 1.3);
+    txt(c, label, W * 0.5, dTop - 20.5, `700 11px ${FM}`, fg, 'center');
+    c.restore();
+  }
+
+  function drawDeck(state, controls, mission, pilotImg) {
     const gearOn = Boolean(state?.gear ?? state?.gearDown ?? controls?.gear);
     const flapsOn = Boolean(state?.flaps ?? ((state?.flapsLevel ?? 0) > 0 || controls?.flaps));
     const fuelPct = Math.round(state?.fuelPct ?? (state?.fuel ?? 1) * 100);
     const integ = clamp(state?.integrity ?? (state?.integrityPct ?? 100) / 100, 0, 1);
-
-    if (camMode === 'cockpit') {
-      const sw = Math.min(480, W - 36), sh = 82, sx = W - sw - 18, sy = H - sh - 10;
-      c.save(); panel(c, sx, sy, sw, sh, 8, P.slateDeck, P.brass, 1.4);
-      txt(c, `GEAR ${gearOn ? 'DN' : 'UP'} · FLAPS ${flapsOn ? 'FULL' : 'UP'} · FUEL ${fuelPct}% · AIRFRAME ${Math.round(integ * 100)}%`, sx + 12, sy + 7, `700 10px ${FM}`, gearOn ? P.emerald : P.brass, 'left', 'top');
-      drawRadio(sx + 8, sy + 22, sw - 16, sh - 28, mission, pilotImg);
-      c.restore(); return;
-    }
 
     const dH = 92, dTop = H - dH, dW = Math.min(1040, W - 32), dX = (W - dW) * 0.5;
     c.save(); panel(c, dX, dTop, dW, dH - 8, 9, P.slateDeck, P.brass, 1.5);
@@ -311,7 +320,7 @@ export function createCockpitHud(canvas) {
     drawNeedleDial(gx0 + gap, gy, r, 'IAS', `${Math.round(spd)}`, spd / 220);
     drawNeedleDial(gx0 + gap * 2, gy, r, 'ALT', `${Math.round(alt)}`, (alt % 2000) / 2000);
     drawHdgDial(gx0 + gap * 3, gy, r, state?.headingDeg ?? 0);
-    drawNeedleDial(gx0 + gap * 4, gy, r, 'THR', `${Math.round(thr * 100)}%`, thr, fuelPct < 20 ? P.vermilion : P.brass);
+    drawNeedleDial(gx0 + gap * 4, gy, r, 'FUEL/THR', `${fuelPct}%`, thr, fuelPct <= 40 ? P.vermilion : P.brass);
 
     const annX = gx0 + gap * 4 + (cmp ? 40 : 48), annW = cmp ? 66 : 74, annH = 19;
     [
@@ -336,21 +345,72 @@ export function createCockpitHud(canvas) {
 
   function render({ state, controls, mission, cameraMode, projectedTarget, pilotImg, runways, getTerrainHeight }) {
     c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    const dTop = H - 92, hdg = state?.headingDeg ?? 0, spd = state?.airspeedKt ?? state?.speedKt ?? 140;
-    if (cameraMode === 'cockpit') drawCanopyFrame(dTop, hdg);
-    drawCompassTape(hdg); drawTopBadges(mission); drawMinimap(state, mission, runways, getTerrainHeight);
+    const isCockpit = cameraMode === 'cockpit';
+    const dTop = isCockpit ? Math.round(H * 0.68) : H - 92;
+    const hdg = state?.headingDeg ?? 0, spd = state?.airspeedKt ?? state?.speedKt ?? 140;
+
+    if (isCockpit) drawCanopyFrame(H, hdg);
+    drawCompassTape(hdg);
+    drawTopBadges(mission, isCockpit);
+    if (isCockpit) drawCockpitEyebrow(state, controls);
+    drawMinimap(state, mission, runways, getTerrainHeight);
     drawTapes(spd, state?.altitudeFt ?? 1200, state?.vsiFpm ?? 0, dTop);
-    drawPitchFpv(state?.pitch ?? 0, state?.roll ?? 0, dTop); drawObjMarker(projectedTarget, dTop);
-    if (spd < 58 && !state?.onGround) {
-      panel(c, W * 0.5 - 74, dTop - 32, 148, 22, 4, 'rgba(224,83,60,0.9)', null);
-      txt(c, 'STALL WARNING', W * 0.5, dTop - 21, `700 11px ${FM}`, P.parchment, 'center');
-    } else if (spd > 215) {
-      panel(c, W * 0.5 - 74, dTop - 32, 148, 22, 4, 'rgba(216,166,72,0.92)', null);
-      txt(c, 'OVERSPEED', W * 0.5, dTop - 21, `700 11px ${FM}`, P.slate, 'center');
+    drawPitchFpv(state?.pitch ?? 0, state?.roll ?? 0, dTop, isCockpit);
+    drawObjMarker(projectedTarget, dTop);
+
+    if (!isCockpit) {
+      drawTelemetryCallout(state, mission, dTop);
+      drawDeck(state, controls, mission, pilotImg);
     }
-    drawDeck(state, controls, mission, pilotImg, cameraMode);
     c.restore();
   }
 
   return { render, resize };
+}
+
+const P = {
+  brass: '#d8a648', brassDim: 'rgba(216,166,72,0.42)', emerald: '#4ef2b4',
+  vermilion: '#e0533c', parchment: '#f5efe2', slate: '#101923',
+  slateDeck: 'rgba(13,21,30,0.90)', olive: '#1f2922', oliveHi: '#36453a',
+};
+const FM = "'Consolas','SFMono-Regular',ui-monospace,monospace";
+const FU = "'Segoe UI',system-ui,sans-serif";
+const FS = "Georgia,'Palatino Linotype',serif";
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function rr(c, x, y, w, h, r) {
+  const k = Math.min(r, w * 0.5, h * 0.5);
+  c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w - k, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + k); c.lineTo(x + w, y + h - k);
+  c.quadraticCurveTo(x + w, y + h, x + w - k, y + h); c.lineTo(x + k, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - k); c.lineTo(x, y + k);
+  c.quadraticCurveTo(x, y, x + k, y); c.closePath();
+}
+function panel(c, x, y, w, h, r, fill, stroke, lw = 1.2) {
+  rr(c, x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+function txt(c, s, x, y, font, fill, align = 'left', base = 'middle') {
+  c.font = font; c.fillStyle = fill; c.textAlign = align; c.textBaseline = base; c.fillText(s, x, y);
+}
+function ln(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+function circ(c, x, y, r, fill, stroke, lw = 1) {
+  c.beginPath(); c.arc(x, y, r, 0, TAU);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+
+function getTopObjectiveLabel(m) {
+  const s = m?.sortie, rings = m?.rings || [], idx = m?.activeRingIndex ?? 0;
+  if (!s) return m?.sortieLabel ? `${m.sortieLabel} · ${m.progressLabel || 'RING 1/6'}` : 'SUNDIAL WING';
+  if (s.id === 'halcyon-mail') return idx >= rings.length ? 'FINAL APPROACH · RWY 14' : `HALCYON MAIL · RING ${idx + 1}/${rings.length || 6}`;
+  if (s.id === 'cragwatch-drop') {
+    const dzs = m?.dropZones || [];
+    if ((m?.dropsRemaining ?? 0) > 0 && dzs.length > 0 && idx > 1) return `GORGE RESCUE · DROP ${Math.min(dzs.length - m.dropsRemaining + 1, dzs.length)}/${dzs.length}`;
+    return idx >= rings.length ? 'FINAL APPROACH · RWY 36' : `GORGE RESCUE · RING ${idx + 1}/${rings.length || 4}`;
+  }
+  if (s.id === 'solstice-thermal') return idx >= rings.length ? 'SOLSTICE ATOLL · RWY 36' : `SOLSTICE ATOLL · RING ${idx + 1}/${rings.length || 5}`;
+  return `${s.code || 'SORTIE'} · RING ${Math.min(idx + 1, rings.length)}/${rings.length}`;
 }

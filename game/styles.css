@@ -11,6 +11,19 @@
   --font-mono: 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
 }
 
+.hangar-briefing-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+
+.cockpit-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
 * {
   box-sizing: border-box;
 }
